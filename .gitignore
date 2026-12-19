@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+atalaya-out/
+atalaya-demo/
+atalaya-model.json
+.venv/
+dist/
+*.egg-info/

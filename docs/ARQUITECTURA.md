@@ -1,0 +1,118 @@
+# Arquitectura de Atalaya
+
+## Principio
+
+**Un modelo, muchos motores.** Las entradas (importadores) llenan el modelo de planta; los motores lo leen y devuelven hallazgos; el informe junta todo. Ningún motor habla con otro: se coordinan a través del modelo.
+
+```
+importadores ──▶  MODELO DE PLANTA  ──▶  motores ──▶ hallazgos ──▶ informe / JSON
+(evidencia)        atalaya.plant/1       (simular, detectar, ...)
+```
+
+## Esquema `atalaya.plant/1`
+
+Un archivo JSON con estas claves de primer nivel:
+
+| Clave | Contenido |
+|---|---|
+| `schema` | Siempre `"atalaya.plant/1"`. Un archivo con otro valor se rechaza |
+| `meta` | `name`, y `captures`: lista con archivo, inicio, fin y cantidad de paquetes de cada captura importada |
+| `zones` | Lista de zonas |
+| `assets` | Lista de activos |
+| `conduits` | Lista de conductos permitidos entre zonas |
+| `flows` | Lista de flujos de comunicación |
+| `process` | Reservado (`null`). La etapa 2 lo usa para el modelo físico de la red eléctrica |
+
+### Zona
+
+| Campo | Notas |
+|---|---|
+| `id` | Obligatorio y único |
+| `name`, `short`, `description` | Texto libre |
+| `purdue` | Texto como `"Nivel 4"`, `"Niveles 1-2"`, `"Nivel 3.5"` o `"Terceros"`. Se convierte a un rango numérico (para rangos, el nivel más alto; terceros = 5) |
+| `purdue_inferred` | `true` si el nivel se dedujo de los activos y no lo declaró nadie |
+| `cidrs` | Subredes de la zona. Sirven para ubicar activos que no tienen zona (gana el prefijo más largo) |
+
+### Activo
+
+| Campo | Notas |
+|---|---|
+| `id` | Obligatorio y único |
+| `ip`, `mac`, `vendor`, `name`, `type`, `notes` | `vendor` se estima por el prefijo MAC y es de mejor esfuerzo |
+| `zone` | Id de zona. Si falta, se intenta por subred |
+| `level` | Nivel Purdue. Si falta, se deduce del `type` |
+| `criticality` | `high`, `medium` o `low`, si el dato viene de un inventario |
+| `protocols`, `role_guess` | Los completa la captura |
+| `sources` | De dónde salió cada dato, por ejemplo `arquitectura:a.json`, `captura:x.pcap` |
+
+### Conducto
+
+`id`, `from`, `to` (ids de zona), `protocol`, `port` (0 = cualquier puerto) y `purpose`. La dirección importa: un conducto de A a B no autoriza B a A.
+
+### Flujo
+
+| Campo | Notas |
+|---|---|
+| `id`, `src`, `dst` | `src` es el cliente (quien inicia) y `dst` el servidor |
+| `protocol`, `port`, `transport` | `port` 0 significa desconocido |
+| `declared` / `observed` | De dónde sale la evidencia. Un flujo puede ser las dos cosas |
+| `answered` | Solo observado: `false` si hubo intentos pero el servidor nunca respondió (probable sondeo) |
+| `state_changing`, `functions` | Cantidad de órdenes que cambian estado (escritura, operate, stop, descarga) y el detalle por función |
+| `external_findings` | Hallazgos de herramientas externas, como OTScope, asociados al flujo |
+| `sources` | Archivos de los que salió |
+
+La identidad de un flujo es `(src, dst, port, transport)`. Importar la misma evidencia dos veces no lo duplica.
+
+## Reglas de fusión
+
+- **Lo primero que se carga gana.** Si importás la arquitectura declarada antes que la captura, un dato observado nunca pisa uno declarado; solo completa lo que falta. Las listas (`protocols`, `sources`, `cidrs`) se unen.
+- Los activos se identifican por **IP** y, si no tienen, por **id**. Así una captura y un inventario que hablan del mismo equipo se funden en uno.
+- Los ids de hallazgo se derivan de las claves (por ejemplo `seg:noconduit:hmi>plc-1:502`), no de contadores, para poder compararlos entre corridas.
+
+## Agregar un motor
+
+1. Crear `atalaya/engines/mi_motor.py`:
+
+```python
+from . import Engine, Finding, flow_key, register
+
+@register
+class MiMotor(Engine):
+    name = "mi-motor"            # se usa en `atalaya run -e mi-motor`
+    title = "Qué revisa"
+
+    def run(self, model):
+        out = []
+        for f in model.flows.values():
+            if ...:
+                out.append(Finding(
+                    f"mi:{flow_key(f)}",   # id estable
+                    "medium",              # high | medium | low | info
+                    "Título corto",
+                    "Detalle con los datos concretos.",
+                    assets=[f["src"], f["dst"]],
+                    flows=[flow_key(f)],   # el mapa lo resalta
+                    refs=["IEC 62443-3-3 SR 5.1"]))
+        return out
+```
+
+2. Importarlo al final de `atalaya/engines/__init__.py` (`from . import drift, segmentation, mi_motor`).
+3. Agregar pruebas en `tests/`. Cada motor debe tener al menos un caso limpio (sin hallazgos) y uno con hallazgos.
+
+Un motor **no debe modificar el modelo**. Si necesita datos derivados, los calcula adentro o los pide a un importador.
+
+## Agregar un importador
+
+Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que use `upsert_zone`, `upsert_asset`, `upsert_flow` o `add_conduit` y devuelva avisos (lo que se omitió y por qué). Ante un archivo mal formado, debe lanzar `ModelError`.
+
+## Qué sigue
+
+| Etapa | Qué agrega al modelo |
+|---|---|
+| 2. Consecuencias | `process`: red eléctrica (barras, líneas, inversores, interruptores) y el vínculo entre activos cibernéticos y elementos físicos |
+| 3. Aislamiento | Dependencias entre funciones y la noción de "aislar una zona" como operación sobre el modelo |
+| 4. Reglas como código | Eventos observados como entrada de los motores de detección |
+| 5. Detección por proceso | Series temporales asociadas a variables del proceso |
+| 6. Cobertura | Qué motores cubren qué activos y caminos |
+
+Cada etapa agrega datos al modelo y motores que lo leen. Cambios que rompan el esquema suben la versión (`atalaya.plant/2`).
