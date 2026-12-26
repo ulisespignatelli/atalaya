@@ -5,7 +5,7 @@ import unittest
 try:
     from fastapi.testclient import TestClient
     HAVE_API = True
-except ImportError:  # el extra [api] es opcional
+except (ImportError, RuntimeError):  # el extra [api] y httpx2 (solo para tests) son opcionales
     HAVE_API = False
 
 from atalaya.model import Model
@@ -18,7 +18,7 @@ def _model():
     return Model.load(os.path.join(out, "incident-model.json"))
 
 
-@unittest.skipUnless(HAVE_API, "falta fastapi (pip install 'atalaya[api]')")
+@unittest.skipUnless(HAVE_API, "faltan fastapi o httpx2 (pip install 'atalaya[api]' httpx2)")
 class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
