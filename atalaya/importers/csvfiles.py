@@ -43,6 +43,7 @@ def import_assets_csv(path, model):
                            name=name, type=(r.get("type") or "").strip(), zone=zid,
                            criticality=(r.get("criticality") or "").strip().lower(),
                            level=level, notes=(r.get("notes") or "").strip())
+    model.check_shapes()
     return warnings
 
 
@@ -84,4 +85,5 @@ def import_rules_csv(path, model):
                           source=source, flow_id=rule if rule != "?" else None)
     if denied:
         warnings.append(f"{denied} regla(s) de denegación ignoradas (solo se modelan las permitidas)")
+    model.check_shapes()
     return warnings

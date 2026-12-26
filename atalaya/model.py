@@ -19,6 +19,32 @@ class ModelError(ValueError):
     """El archivo no es un modelo válido."""
 
 
+def read_json(path):
+    """Lee un JSON UTF-8. Todo problema del archivo sale como ModelError (nunca un traceback)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError as exc:
+        raise ModelError(f"JSON inválido en {path}: {exc}") from exc
+    except RecursionError:
+        raise ModelError(f"JSON demasiado anidado en {path}") from None
+    except UnicodeDecodeError:
+        raise ModelError(f"{path} no es un texto UTF-8 válido") from None
+
+
+def _port(v):
+    """Puerto como entero entre 0 y 65535; lo demás es un ModelError."""
+    if v is None or v == "":
+        return 0
+    try:
+        n = int(v)
+    except (TypeError, ValueError, OverflowError):
+        raise ModelError(f"puerto inválido: {str(v)[:20]!r}") from None
+    if isinstance(v, bool) or not 0 <= n <= 65535:
+        raise ModelError(f"puerto fuera de rango: {str(v)[:20]!r}")
+    return n
+
+
 def slug(text):
     t = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "x"
@@ -49,11 +75,63 @@ def _fill(rec, fields):
             rec[k] = v
 
 
+_STR, _INT, _NUM, _BOOL, _STRS, _DICT, _LIST = "str", "int", "num", "bool", "strs", "dict", "list"
+_SHAPES = {
+    "zones": {"id": _STR, "name": _STR, "short": _STR, "description": _STR, "purdue": _STR,
+              "purdue_inferred": _BOOL, "cidrs": _STRS},
+    "assets": {"id": _STR, "ip": _STR, "mac": _STR, "vendor": _STR, "name": _STR, "type": _STR,
+               "notes": _STR, "zone": _STR, "role_guess": _STR, "criticality": _STR, "level": _NUM,
+               "protocols": _STRS, "sources": _STRS},
+    "flows": {"id": _STR, "src": _STR, "dst": _STR, "protocol": _STR, "transport": _STR,
+              "port": _INT, "state_changing": _INT, "declared": _BOOL, "observed": _BOOL,
+              "answered": _BOOL, "functions": _DICT, "sources": _STRS, "external_findings": _LIST},
+    "conduits": {"id": _STR, "from": _STR, "to": _STR, "protocol": _STR, "purpose": _STR, "port": _INT},
+}
+_REQUIRED = {"zones": ("id",), "assets": ("id",), "flows": ("id", "src", "dst"),
+             "conduits": ("id", "from", "to")}
+_CHECKS = {
+    _STR: lambda v: isinstance(v, str),
+    _INT: lambda v: isinstance(v, int) and not isinstance(v, bool),
+    _NUM: lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v,
+    _BOOL: lambda v: isinstance(v, bool),
+    _STRS: lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v),
+    _DICT: lambda v: isinstance(v, dict) and all(isinstance(k, str) for k in v),
+    _LIST: lambda v: isinstance(v, list),
+}
+
+
+def _check_shapes(d):
+    """Comprueba la forma del archivo para que los motores puedan confiar en los tipos.
+
+    Un modelo viene de un archivo, y un archivo puede traer cualquier cosa. Lo que no pasa acá
+    sale como `ModelError`, no como un `TypeError` en el medio de un motor.
+    """
+    if not isinstance(d.get("meta", {}), dict):
+        raise ModelError("modelo mal formado: 'meta' debe ser un objeto")
+    for section, spec in _SHAPES.items():
+        items = d.get(section, [])
+        if not isinstance(items, list):
+            raise ModelError(f"modelo mal formado: '{section}' debe ser una lista")
+        for rec in items:
+            if not isinstance(rec, dict):
+                raise ModelError(f"modelo mal formado: cada elemento de '{section}' debe ser un objeto")
+            for key in _REQUIRED[section]:
+                if not isinstance(rec.get(key), str) or not rec[key]:
+                    raise ModelError(f"modelo mal formado: falta '{key}' (texto) en un elemento de '{section}'")
+            for key, kind in spec.items():
+                if rec.get(key) is not None and not _CHECKS[kind](rec[key]):
+                    raise ModelError(f"modelo mal formado: '{key}' de {section}/{rec['id'][:40]} "
+                                     f"tiene un tipo inválido")
+
+
 class Model:
     def __init__(self, data=None):
         d = data or {}
+        if d and not isinstance(d, dict):
+            raise ModelError("el modelo debe ser un objeto JSON")
         if d and d.get("schema") != SCHEMA:
-            raise ModelError(f"esquema no soportado: {d.get('schema')!r} (se esperaba {SCHEMA})")
+            raise ModelError(f"esquema no soportado: {str(d.get('schema'))[:40]!r} (se esperaba {SCHEMA})")
+        _check_shapes(d)
         try:
             self.meta = dict(d.get("meta", {}))
             self.zones = {z["id"]: dict(z) for z in d.get("zones", [])}
@@ -61,6 +139,8 @@ class Model:
             self.conduits = [dict(c) for c in d.get("conduits", [])]
             self.flows = {f["id"]: dict(f) for f in d.get("flows", [])}
             self.process = d.get("process")
+            from .functions import load_records
+            self.functions = {f["id"]: f for f in load_records(d.get("functions", []))}
             self._ip, self._fkey = {}, {}
             self._reindex()
         except (KeyError, TypeError, AttributeError) as exc:
@@ -69,7 +149,7 @@ class Model:
     # -- índices ----------------------------------------------------------------
     @staticmethod
     def _key(f):
-        return (f["src"], f["dst"], int(f.get("port") or 0), f.get("transport", "tcp"))
+        return (f["src"], f["dst"], _port(f.get("port")), f.get("transport", "tcp"))
 
     def _reindex(self):
         self._ip = {a["ip"]: i for i, a in self.assets.items() if a.get("ip")}
@@ -132,13 +212,13 @@ class Model:
 
     # -- conductos y flujos -----------------------------------------------------
     def add_conduit(self, from_zone, to_zone, port=0, protocol="", purpose="", id=None):
-        sig = (from_zone, to_zone, int(port or 0), protocol.lower())
+        sig = (from_zone, to_zone, _port(port), protocol.lower())
         for c in self.conduits:
-            if (c["from"], c["to"], int(c.get("port") or 0), c.get("protocol", "").lower()) == sig:
+            if (c["from"], c["to"], _port(c.get("port")), c.get("protocol", "").lower()) == sig:
                 return c["id"]
         cid = id or f"C{len(self.conduits) + 1}"
         self.conduits.append({"id": cid, "from": from_zone, "to": to_zone,
-                              "protocol": protocol, "port": int(port or 0), "purpose": purpose})
+                              "protocol": protocol, "port": _port(port), "purpose": purpose})
         return cid
 
     def find_conduit(self, zs, zd, port):
@@ -146,8 +226,8 @@ class Model:
         for c in self.conduits:
             if c["from"] != zs or c["to"] != zd:
                 continue
-            cp = int(c.get("port") or 0)
-            if cp == 0 or int(port or 0) == 0 or cp == int(port):
+            cp = _port(c.get("port"))
+            if cp == 0 or _port(port) == 0 or cp == _port(port):
                 return c
         return None
 
@@ -160,12 +240,12 @@ class Model:
     def upsert_flow(self, src, dst, port=0, transport="tcp", protocol="", declared=False,
                     observed=False, answered=None, state_changing=0, functions=None,
                     source=None, flow_id=None, external_findings=None):
-        key = (src, dst, int(port or 0), transport)
+        key = (src, dst, _port(port), transport)
         fid = self._fkey.get(key)
         if fid is None:
             fid = flow_id if flow_id and flow_id not in self.flows else self._next_flow_id()
             self.flows[fid] = {
-                "id": fid, "src": src, "dst": dst, "protocol": "", "port": int(port or 0),
+                "id": fid, "src": src, "dst": dst, "protocol": "", "port": _port(port),
                 "transport": transport, "declared": False, "observed": False,
                 "answered": None, "state_changing": 0, "functions": {}, "sources": [],
                 "external_findings": []}
@@ -234,6 +314,15 @@ class Model:
                 z["purdue_inferred"] = True
 
     # -- validación y persistencia ---------------------------------------------
+    def check_shapes(self):
+        """Verifica los tipos de lo que cargaron los importadores. Lanza ModelError si algo no cierra."""
+        _check_shapes({"meta": self.meta, "zones": list(self.zones.values()),
+                       "assets": list(self.assets.values()), "conduits": self.conduits,
+                       "flows": list(self.flows.values())})
+        for table in (self.zones, self.assets, self.flows):
+            if not all(isinstance(k, str) for k in table):
+                raise ModelError("modelo mal formado: los ids deben ser texto")
+
     def validate(self):
         problems = []
         for aid, a in self.assets.items():
@@ -255,6 +344,9 @@ class Model:
                     problems.append(f"La zona {zid} tiene una subred inválida: {cidr}")
         from .grid import check_process
         problems += [f"process: {p}" for p in check_process(self.process, set(self.assets))]
+        from .functions import check_functions
+        flow_keys = {f"{f['src']}>{f['dst']}:{f['port']}" for f in self.flows.values()}
+        problems += [f"funciones: {p}" for p in check_functions(self.functions, set(self.assets), flow_keys)]
         return problems
 
     def to_dict(self):
@@ -266,7 +358,8 @@ class Model:
         return {"schema": SCHEMA, "meta": self.meta, "zones": list(self.zones.values()),
                 "assets": sorted(self.assets.values(), key=ipkey), "conduits": self.conduits,
                 "flows": sorted(self.flows.values(), key=lambda f: f["id"]),
-                "process": self.process}
+                "process": self.process,
+                "functions": [self.functions[k] for k in sorted(self.functions)]}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:
@@ -275,8 +368,4 @@ class Model:
 
     @classmethod
     def load(cls, path):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return cls(json.load(f))
-        except json.JSONDecodeError as exc:
-            raise ModelError(f"JSON inválido en {path}: {exc}") from exc
+        return cls(read_json(path))

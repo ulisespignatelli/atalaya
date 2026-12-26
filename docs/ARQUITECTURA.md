@@ -21,6 +21,7 @@ Un archivo JSON con estas claves de primer nivel:
 | `assets` | Lista de activos |
 | `conduits` | Lista de conductos permitidos entre zonas |
 | `flows` | Lista de flujos de comunicación |
+| `functions` | Qué hace la planta y de qué depende (etapa 3). Lista, vacía si no se declaró. Ver [Funciones](#funciones-functions) |
 | `process` | El proceso físico: red eléctrica y qué opera cada activo (etapa 2). `null` si no se definió. Ver [Proceso físico](#proceso-físico-process) |
 
 ### Zona
@@ -82,6 +83,33 @@ La red propia (`atalaya.grid/1`) tiene `buses` (`id`, `vn_kv`), `ext_grids` (`bu
 
 **Cómo se calcula el alcance.** Un equipo alcanza a otro por un flujo (declarado u observado), por un conducto entre sus zonas o por estar en la misma zona. Se sigue hasta `max_hops` saltos. Es un peor caso: no considera filtrado por protocolo ni credenciales, así que sirve como techo.
 
+## Funciones (`functions`)
+
+Lo importa `atalaya import functions funciones.json` (una lista, o `{"functions": [...]}`). Es opcional: sin funciones, el motor `isolation` no corre.
+
+| Campo | Contenido |
+|---|---|
+| `id` | Obligatorio, único, hasta 64 caracteres |
+| `name`, `fallback_note` | Texto de hasta 500 caracteres |
+| `criticality` | `high`, `medium` (por defecto) o `low` |
+| `requires.assets` | Equipos que tienen que estar encendidos. Solo fallan si se apagan |
+| `requires.flows` | Comunicaciones (`origen>destino:puerto`) que tienen que estar intactas. Fallan si se cortan |
+| `manual_fallback` | `true` si se puede seguir operando a mano cuando falla la parte remota |
+| `depends_on` | Funciones que tienen que estar de pie primero |
+| `rto_minutes`, `recovery_minutes` | Tiempo objetivo y tiempo propio de recuperación, entre 0 y 1.000.000 |
+
+**Escenarios.** Un escenario define un grupo aislado (zonas y equipos) y equipos apagados. Se cortan los flujos que cruzan el límite del grupo y los que tocan un equipo apagado; los que quedan dentro del grupo siguen. Un equipo aislado sigue funcionando en local; solo falla una función si el equipo se apaga.
+
+**Estados.** Sin fallas propias: *ok*. Con una falla: *degradada* si hay `manual_fallback`, *perdida* si no. Una dependencia perdida deja a la función perdida, salvo que tenga respaldo manual (entonces degradada); una dependencia degradada la deja al menos degradada.
+
+**Recuperación.** Orden topológico por `depends_on`. La función queda lista en `recovery_minutes` más lo que tarde la dependencia más lenta (lo independiente se recupera en paralelo). Se compara con `rto_minutes`. Un ciclo de dependencias no tiene orden válido y se informa.
+
+**Runbook.** `atalaya runbook` arma un Markdown a partir de un escenario. Es solo texto: no ejecuta nada, y todo lo que viene del modelo se escapa antes de escribirlo.
+
+## Validación de entradas
+
+Los archivos son entrada no confiable. El modelo comprueba el tipo de cada campo al cargarse (`Model.load`) y al terminar cada importación (`Model.check_shapes`), los puertos van de 0 a 65535, los números de la red eléctrica tienen que ser finitos y positivos donde corresponde, y hay topes de tamaño. Todo error sale como `ModelError` con un mensaje claro. `tests/fuzz.py` lo comprueba con archivos corruptos y `tests/test_hardening.py` guarda como regresión cada fallo que encontró.
+
 ## Reglas de fusión
 
 - **Lo primero que se carga gana.** Si importás la arquitectura declarada antes que la captura, un dato observado nunca pisa uno declarado; solo completa lo que falta. Las listas (`protocols`, `sources`, `cidrs`) se unen.
@@ -115,7 +143,7 @@ class MiMotor(Engine):
         return out
 ```
 
-2. Importarlo al final de `atalaya/engines/__init__.py` (`from . import consequence, drift, segmentation, mi_motor`).
+2. Importarlo al final de `atalaya/engines/__init__.py` (`from . import consequence, drift, isolation, segmentation, mi_motor`).
 3. Agregar pruebas en `tests/`. Cada motor debe tener al menos un caso limpio (sin hallazgos) y uno con hallazgos.
 
 Si el motor produce datos que no son hallazgos (una tabla, un ranking), devolvé un `FindingList` y poné los datos en `.extra`: se guardan en `results.json` y el informe los puede dibujar (así lo hace `consequence`). Si usa una dependencia opcional, importala adentro de `run` y devolvé un hallazgo informativo cuando falte.
@@ -131,7 +159,7 @@ Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que u
 | Etapa | Qué agrega al modelo |
 |---|---|
 | 2. Consecuencias (hecha) | `process`: red eléctrica y el vínculo entre activos y elementos físicos. Ver arriba |
-| 3. Aislamiento | Dependencias entre funciones y la noción de "aislar una zona" como operación sobre el modelo |
+| 3. Aislamiento (hecha) | `functions`: dependencias, respaldo manual y tiempos de recuperación. Aislar es una operación sobre el modelo. Ver arriba |
 | 4. Reglas como código | Eventos observados como entrada de los motores de detección |
 | 5. Detección por proceso | Series temporales asociadas a variables del proceso |
 | 6. Cobertura | Qué motores cubren qué activos y caminos |

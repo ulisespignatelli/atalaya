@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atalaya"
-version = "0.2.0"
-description = "Un modelo de planta único para seguridad OT: importa evidencia, valida la segmentación, detecta deriva y calcula consecuencias sobre la red eléctrica. El núcleo no tiene dependencias."
+version = "0.3.0"
+description = "Un modelo de planta único para seguridad OT: importa evidencia, valida la segmentación, detecta deriva y calcula consecuencias sobre la red eléctrica y planifica aislamiento y recuperación. El núcleo no tiene dependencias."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"

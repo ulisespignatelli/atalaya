@@ -8,7 +8,8 @@ from .capture.oui import BUILTIN_OUI, load_oui
 from .capture.pcap import PcapError
 from .engines import REGISTRY, SEVERITIES, run_engines
 from .importers import (import_architecture, import_assets_csv, import_capture,
-                        import_otscope_json, import_process, import_rules_csv)
+                        import_functions, import_otscope_json, import_process,
+                        import_rules_csv)
 from .model import Model, ModelError
 from .render import write_outputs
 
@@ -46,12 +47,29 @@ def cmd_import(args):
         warnings = import_otscope_json(args.files[0], model)
     elif args.kind == "process":
         warnings = import_process(args.files[0], model)
+    elif args.kind == "functions":
+        warnings = import_functions(args.files[0], model)
     else:
         oui = dict(BUILTIN_OUI)
         if args.oui:
             oui.update(load_oui(args.oui))
         warnings = import_capture(args.files, model, oui)
     _finish(model, args.model, warnings)
+    return 0
+
+
+def cmd_runbook(args):
+    from .runbook import build_scenario, render_runbook
+    model = Model.load(args.model)
+    try:
+        scenario = build_scenario(model, zones=args.isolate_zone or [], assets=args.isolate_asset or [],
+                                  shutdown=args.shutdown or [], outside=args.outside)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(render_runbook(model, scenario))
+    print(f"Runbook guardado en {args.out}: {scenario.label}")
     return 0
 
 
@@ -110,7 +128,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
 
     i = sub.add_parser("import", help="suma evidencia al modelo")
-    i.add_argument("kind", choices=["architecture", "assets", "rules", "otscope", "process", "capture"])
+    i.add_argument("kind", choices=["architecture", "assets", "rules", "otscope", "process", "functions", "capture"])
     i.add_argument("files", nargs="+")
     i.add_argument("-m", "--model", default=DEFAULT_MODEL)
     i.add_argument("--oui", help="CSV extra de prefijos MAC (solo para capture)")
@@ -137,6 +155,15 @@ def main(argv=None):
                    help="código de salida 1 si hay hallazgos de esta severidad o mayor")
     r.set_defaults(func=cmd_run)
 
+    b = sub.add_parser("runbook", help="genera un runbook de contención en Markdown")
+    b.add_argument("-m", "--model", default=DEFAULT_MODEL)
+    b.add_argument("--outside", action="store_true", help="aislar IT, terceros y exterior")
+    b.add_argument("--isolate-zone", action="append", metavar="ZONA", help="aislar una zona (repetible)")
+    b.add_argument("--isolate-asset", action="append", metavar="ACTIVO", help="aislar un equipo (repetible)")
+    b.add_argument("--shutdown", action="append", metavar="ACTIVO", help="apagar un equipo (repetible)")
+    b.add_argument("-o", "--out", default="runbook.md")
+    b.set_defaults(func=cmd_runbook)
+
     sub.add_parser("engines", help="lista los motores disponibles").set_defaults(func=cmd_engines)
 
     d = sub.add_parser("demo", help="genera una planta ficticia con tráfico sintético")
@@ -147,6 +174,6 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         return args.func(args)
-    except (ModelError, PcapError, OSError, KeyError, json.JSONDecodeError) as exc:
+    except (ModelError, PcapError, OSError, KeyError, RecursionError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -2,7 +2,7 @@
 
 > 🇬🇧 [Short English summary](README.en.md)
 
-**Un modelo de planta único para seguridad OT.** Atalaya junta lo que *declarás* (arquitectura, inventario, reglas de firewall) con lo que *observás* (capturas de red) en un mismo modelo, y sobre ese modelo trabajan todos sus motores. Hoy responde tres preguntas: **¿la segmentación respeta las zonas y los conductos?**, **¿lo que pasa en la red coincide con lo que dice el papel?** y **¿qué le pasa al suministro eléctrico si alguien toma el control de un equipo?**
+**Un modelo de planta único para seguridad OT.** Atalaya junta lo que *declarás* (arquitectura, inventario, reglas de firewall) con lo que *observás* (capturas de red) en un mismo modelo, y sobre ese modelo trabajan todos sus motores. Hoy responde cuatro preguntas: **¿la segmentación respeta las zonas y los conductos?**, **¿lo que pasa en la red coincide con lo que dice el papel?**, **¿qué le pasa al suministro eléctrico si alguien toma el control de un equipo?** y **¿qué sigue funcionando si aíslo una zona, y cuánto tardo en recuperar?**
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/ulisespignatelli/atalaya/tests.yml?label=tests&style=flat-square)](https://github.com/ulisespignatelli/atalaya/actions/workflows/tests.yml)
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/ulisespignatelli/atalaya/codeql.yml?label=CodeQL&style=flat-square)](https://github.com/ulisespignatelli/atalaya/actions/workflows/codeql.yml)
@@ -20,7 +20,7 @@ Con un modelo común, cada motor nuevo se suma a los anteriores en vez de empeza
 
 > *¿Qué caminos hacia equipos de alta consecuencia física no están cubiertos por ninguna detección?*
 
-Esa es la meta del proyecto. La etapa 1 construyó los cimientos y la etapa 2 conecta la red de datos con la red eléctrica.
+Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica y la etapa 3 prepara la contención y la recuperación.
 
 ## Inicio rápido
 
@@ -42,14 +42,16 @@ python3 -m atalaya zone OT --name Planta --purdue "Nivel 1" --cidr 10.1.0.0/24
 python3 -m atalaya import capture planta.pcap                     # lo observado
 python3 -m atalaya import otscope salida-otscope.json             # informe de OTScope
 python3 -m atalaya import process proceso.json                    # red eléctrica y qué opera cada equipo
+python3 -m atalaya import functions funciones.json                # qué hace la planta y de qué depende
 
 python3 -m atalaya validate                                       # consistencia del modelo
 python3 -m atalaya run -o salida/                                 # motores + informe HTML
+python3 -m atalaya runbook --outside -o runbook.md                # runbook para aislar IT, terceros y exterior
 ```
 
 El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pip install "atalaya[consequence]"` (instala `pandapower`). `run` sale con código 1 si hay hallazgos de severidad alta (configurable con `--fail-on`).
 
-## Qué hace hoy (etapas 1 y 2)
+## Qué hace hoy (etapas 1 a 3)
 
 | Pieza | Detalle |
 |---|---|
@@ -58,7 +60,9 @@ El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pi
 | **Motor `segmentation`** | Flujos entre zonas sin conducto, accesos de IT o terceros directo a la planta (salto de niveles Purdue), IP públicas en tráfico industrial, activos sin zona |
 | **Motor `drift`** | Equipos observados que no están en el inventario, flujos observados que no están declarados, flujos declarados que nunca aparecen |
 | **Motor `consequence`** | Simula la pérdida de control de cada equipo sobre la red eléctrica y calcula MW sin servicio, sobrecargas y tensiones fuera de rango. Además, desde cada equipo expuesto (IT o terceros, fuera de inventario, IP pública, sin zona) calcula todo lo que alcanza y simula tomarlo a la vez. Ver abajo |
-| **Informe** | HTML autocontenido con CSP estricta, mapa por zonas, tabla de consecuencias y hallazgos con su referencia a IEC 62443. Español o inglés |
+| **Motor `isolation`** | Simula aislar IT y terceros, cada zona o un equipo sospechoso, y dice qué funciones siguen, quedan degradadas (operación manual) o se pierden. Calcula el orden de recuperación, la ruta crítica y si se llega al RTO de cada función. Ver abajo |
+| **Runbook** | `atalaya runbook` genera en Markdown qué cortar, qué pasa con cada función, operación manual y orden de recuperación. Solo texto: no ejecuta nada |
+| **Informe** | HTML autocontenido con CSP estricta, mapa por zonas, tablas de consecuencias y de aislamiento, y hallazgos con su referencia a IEC 62443. Español o inglés |
 
 ### Consecuencias: de la red de datos a la red eléctrica
 
@@ -84,6 +88,27 @@ Los otros motores dicen qué está mal configurado. Este dice **cuánto importa*
 
 Severidad: alta si deja sin servicio el 20 % o más de la carga, o si el sistema colapsa; media desde el 5 %, o si hay sobrecargas o tensiones fuera de rango nuevas; baja si hay alguna pérdida.
 
+### Aislamiento y recuperación
+
+![Aislamiento](docs/img/aislamiento.png)
+
+La pregunta que plantea CISA CI Fortify: **¿la planta puede operar si hay que cortarla de IT, de terceros o de internet?** Si no puede, no se la puede aislar cuando más hace falta. Se declara qué hace la planta y de qué depende cada cosa:
+
+```json
+[
+  {"id": "bombeo", "name": "Bombeo de agua", "criticality": "high",
+   "requires": {"assets": ["plc-1"], "flows": ["hmi>plc-1:502"]},
+   "manual_fallback": true, "fallback_note": "Botonera local de cada bomba.",
+   "depends_on": ["energia"], "rto_minutes": 120, "recovery_minutes": 30}
+]
+```
+
+- **Escenarios**: aislar IT, terceros y exterior; aislar cada zona; contener cada equipo expuesto. Aislar corta las comunicaciones que cruzan el límite del grupo; los equipos aislados siguen funcionando en local.
+- **Estados**: la función *sigue*, queda *degradada* (se perdió lo remoto pero hay operación manual) o se *pierde* (sin respaldo). Una dependencia caída arrastra a quien depende de ella.
+- **Recuperación**: orden por dependencias, ruta crítica y comparación con el RTO. Lo que no depende entre sí se supone que se recupera en paralelo.
+- **Hallazgos**: una función que se pierde o degrada al aislar IT y terceros, un RTO que no se alcanza, o dependencias circulares.
+- **Runbook**: `atalaya runbook --isolate-zone DMZ` o `--outside`, `--isolate-asset`, `--shutdown`.
+
 Probado con los archivos reales de `der-ot-security` (coincide con su validador: mismos 3 flujos sin conducto) y de `ot-security-skills`.
 
 ## Cómo se suman los motores
@@ -105,7 +130,7 @@ Cada etapa se puede usar y publicar sola.
 
 - [x] **1. Modelo y entradas:** esquema, importadores, segmentación y deriva
 - [x] **2. Consecuencias:** simular la red eléctrica (`pandapower`) y ordenar ataques por daño físico
-- [ ] **3. Aislamiento y recuperación:** qué sigue funcionando si aíslo una zona, con runbooks
+- [x] **3. Aislamiento y recuperación:** qué sigue funcionando si aíslo una zona, con runbooks
 - [ ] **4. Reglas como código:** lenguaje de detección OT, con pruebas contra PCAPs
 - [ ] **5. Detección por proceso:** invariantes físicas aprendidas de series temporales
 - [ ] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
@@ -118,6 +143,7 @@ Cada etapa se puede usar y publicar sola.
 - El JSON de OTScope solo trae las conversaciones que generaron un hallazgo, así que los flujos que se derivan de él son parciales. Atalaya lo avisa al importar.
 - Las zonas y los niveles Purdue inferidos por tipo de equipo son una estimación y quedan marcados como tales.
 - Los conductos se comparan por zona de origen, zona de destino y puerto.
+- Aislamiento: las funciones, sus dependencias y sus tiempos los declara quien usa la herramienta; Atalaya no los descubre. Un modelo desactualizado da un runbook desactualizado: revisalo con operaciones antes de usarlo. Los tiempos de recuperación en paralelo suponen que hay gente para hacerlo.
 - Consecuencias: solo flujo de potencia en régimen permanente (sin dinámica, protecciones ni estabilidad), y solo se modelan los elementos que se declaran. La red eléctrica y su vínculo con los equipos los aporta quien usa la herramienta; la de la demo es ficticia. No incluyas datos de una instalación real sin autorización.
 
 ## Desarrollo
@@ -125,6 +151,8 @@ Cada etapa se puede usar y publicar sola.
 ```bash
 python3 -m unittest discover -s tests -v          # sin pandapower, los tests del motor de consecuencias se omiten
 pip install ".[consequence]" && python3 -m unittest discover -s tests -v
+python3 tests/fuzz.py 300                          # fuzzing: archivos corruptos contra todos los lectores
+pip install bandit && bandit -r atalaya -q         # análisis estático de seguridad
 ```
 
 ## Uso responsable

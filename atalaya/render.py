@@ -29,6 +29,13 @@ T = {
         "cq_extra": "Efectos en la red", "cq_entry": "entrada expuesta", "cq_direct": "control directo",
         "cq_collapse": "colapso (el flujo de potencia no converge)", "cq_over": "sobrecarga",
         "cq_volt": "tensión fuera de rango",
+        "iso": "Aislamiento y recuperación",
+        "iso_hint": "Qué funciones siguen, quedan degradadas (operación manual) o se pierden al cortar "
+                    "partes de la red, y en qué orden se recupera cada una.",
+        "iso_scn": "Escenario", "iso_cut": "Cortes", "iso_ok": "Siguen", "iso_deg": "Degradadas",
+        "iso_lost": "Perdidas", "iso_detail": "Afectadas", "iso_rec": "Orden de recuperación",
+        "iso_fn": "Función", "iso_min": "Min propios", "iso_fin": "Lista al minuto", "iso_rto": "RTO",
+        "iso_met": "¿Cumple?", "iso_yes": "sí", "iso_no": "NO",
     },
     "en": {
         "title": "Atalaya: plant report", "model": "Model", "zones": "Zones",
@@ -51,6 +58,13 @@ T = {
         "cq_extra": "Grid effects", "cq_entry": "exposed entry", "cq_direct": "direct control",
         "cq_collapse": "collapse (power flow does not converge)", "cq_over": "overload",
         "cq_volt": "voltage out of range",
+        "iso": "Isolation and recovery",
+        "iso_hint": "Which functions keep running, run degraded (manual operation) or are lost when "
+                    "parts of the network are cut, and the order in which each one recovers.",
+        "iso_scn": "Scenario", "iso_cut": "Cuts", "iso_ok": "Running", "iso_deg": "Degraded",
+        "iso_lost": "Lost", "iso_detail": "Affected", "iso_rec": "Recovery order",
+        "iso_fn": "Function", "iso_min": "Own min", "iso_fin": "Ready at minute", "iso_rto": "RTO",
+        "iso_met": "Met?", "iso_yes": "yes", "iso_no": "NO",
     },
 }
 
@@ -177,6 +191,39 @@ def _consequences(payload, t):
             f"<th>{e(t['cq_lost'])}</th><th>{e(t['cq_extra'])}</th></tr>{''.join(rows)}</table>")
 
 
+def _isolation(payload, t):
+    """Tablas de aislamiento y recuperación (solo si el motor produjo datos)."""
+    e = html.escape
+    extra = (payload["engines"].get("isolation") or {}).get("extra")
+    if not extra or not extra.get("scenarios"):
+        return ""
+    names = {k: v["name"] for k, v in extra["functions"].items()}
+    rows = []
+    for sc in extra["scenarios"]:
+        hit = [f"{names[k]} ({'↓' if v['status'] == 'degradada' else '✕'})"
+               for k, v in sorted(sc["status"].items()) if v["status"] != "ok"]
+        c = sc["counts"]
+        rows.append(
+            f"<tr><td><b>{e(sc['label'])}</b></td><td class=\"num\">{sc['cut_flows']}</td>"
+            f"<td class=\"num\">{c['ok']}</td><td class=\"num\">{c['degradada']}</td>"
+            f"<td class=\"num\">{c['perdida']}</td><td>{e(', '.join(hit[:6]))}{'…' if len(hit) > 6 else ''}</td></tr>")
+    out = (f"<h2>{e(t['iso'])}</h2><p class=\"muted\">{e(t['iso_hint'])}</p>"
+           f"<table><tr><th>{e(t['iso_scn'])}</th><th>{e(t['iso_cut'])}</th><th>{e(t['iso_ok'])}</th>"
+           f"<th>{e(t['iso_deg'])}</th><th>{e(t['iso_lost'])}</th><th>{e(t['iso_detail'])}</th></tr>"
+           f"{''.join(rows)}</table>")
+    rec = []
+    for r in extra.get("recovery", []):
+        rto = "—" if r["rto"] is None else f"{r['rto']:g}"
+        met = "—" if r["rto"] is None else (t["iso_yes"] if r["met"] else t["iso_no"])
+        rec.append(f"<tr><td>{e(r['name'])}</td><td class=\"num\">{r['minutes']:g}</td>"
+                   f"<td class=\"num\">{r['finish']:g}</td><td class=\"num\">{rto}</td><td>{e(met)}</td></tr>")
+    if rec:
+        out += (f"<h3>{e(t['iso_rec'])}</h3><table><tr><th>{e(t['iso_fn'])}</th><th>{e(t['iso_min'])}</th>"
+                f"<th>{e(t['iso_fin'])}</th><th>{e(t['iso_rto'])}</th><th>{e(t['iso_met'])}</th></tr>"
+                f"{''.join(rec)}</table>")
+    return out
+
+
 def render_html(model, results, lang="es"):
     t = T.get(lang, T["es"])
     e = html.escape
@@ -232,6 +279,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 <div class="card"><b>{s['findings']['medium']}</b>{e(t['sev']['medium'])}</div></div>
 <h2>{e(t['findings'])}</h2>{''.join(fblocks)}
 {_consequences(payload, t)}
+{_isolation(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

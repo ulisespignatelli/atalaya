@@ -61,4 +61,4 @@ def run_engines(model, names=None):
     return out
 
 
-from . import consequence, drift, segmentation  # noqa: E402,F401  (registran los motores)
+from . import consequence, drift, isolation, segmentation  # noqa: E402,F401  (registran los motores)

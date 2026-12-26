@@ -23,5 +23,11 @@ jobs:
       - name: Probar con pandapower
         if: matrix.python == '3.13'
         run: python -m unittest discover -s tests -v
+      - name: Análisis estático de seguridad (bandit)
+        if: matrix.python == '3.13'
+        run: pip install bandit && bandit -r atalaya -q
+      - name: Fuzzing (entradas corruptas)
+        if: matrix.python == '3.13'
+        run: python tests/fuzz.py 300 1
       - name: Demo de punta a punta
         run: python -m atalaya demo -o demo-out

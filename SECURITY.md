@@ -18,3 +18,7 @@ Abrí un aviso de seguridad privado en GitHub (pestaña Security > Report a vuln
 - Los lectores de PCAP/PCAPNG y de JSON/CSV validan tamaños y estructura; un archivo truncado o mal formado produce un error claro o se omite, nunca se ejecuta.
 - El informe HTML es un archivo estático con CSP estricta (`default-src 'none'`), escapa todos los valores y no carga recursos externos.
 - Los motores no modifican el modelo.
+- Un archivo es una entrada no confiable. Todo JSON se lee con un lector único que convierte los problemas (JSON inválido, anidado en exceso, no UTF-8) en errores claros. El modelo comprueba los tipos de cada campo al cargarse y al terminar cada importación, y las funciones y el proceso físico se validan antes de que un motor los use. Los puertos, los números de la red eléctrica y las cantidades tienen rango y tope.
+- No se deserializa nada con código: no hay `pickle`, `eval`, `exec` ni `subprocess`, y Atalaya **no abre archivos de pandapower** (su JSON puede instanciar clases). La red eléctrica se describe con un formato propio de solo datos.
+- El runbook en Markdown escapa todo lo que viene del modelo (nombres, notas, ids) y recorta su largo, para que un nombre de equipo no pueda inyectar Markdown ni HTML. Solo produce texto: no ejecuta ningún cambio.
+- Se revisa con `bandit` y con fuzzing (`python tests/fuzz.py`) en el CI. Cada fallo que encontró el fuzzing quedó como prueba de regresión en `tests/test_hardening.py`.

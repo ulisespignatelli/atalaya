@@ -1,0 +1,115 @@
+"""Fuzzing: archivos corruptos o hostiles contra todos los lectores, motores, informe y runbook.
+
+Uso: python tests/fuzz.py [iteraciones] [semilla]
+Sale con código 1 si alguna entrada provoca algo que no sea un error esperado (ModelError, etc.).
+Un problema acá es un fallo de robustez: la herramienta no debe caerse con un archivo mal formado.
+"""
+import json, os, random, sys, tempfile, traceback, warnings
+warnings.filterwarnings("ignore")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from atalaya import demo, demo_traffic as traffic
+from atalaya.cli import main
+from atalaya.model import Model, ModelError
+from atalaya.capture.pcap import PcapError
+from atalaya.engines import run_engines
+from atalaya.importers import import_capture, import_functions, import_process, import_architecture
+from atalaya.render import render_html
+from atalaya.runbook import build_scenario, render_runbook
+random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 7)
+tmp = tempfile.mkdtemp()
+EXPECTED = (ModelError, PcapError, OSError, KeyError, json.JSONDecodeError, ValueError)
+bad = {}
+
+def note(kind, exc):
+    tb = traceback.extract_tb(exc.__traceback__)[-1]
+    key = (kind, type(exc).__name__, str(exc)[:50], f"{os.path.basename(tb.filename)}:{tb.lineno}")
+    bad[key] = bad.get(key, 0) + 1
+
+def mutate_json(obj):
+    s = json.dumps(obj)
+    b = bytearray(s.encode())
+    for _ in range(random.randint(1, 6)):
+        i = random.randrange(len(b)); r = random.random()
+        if r < .4: b[i] = random.choice(b'{}[]",:0123456789nul-')
+        elif r < .7: del b[i]
+        else: b.insert(i, random.choice(b'{}[]",:9-'))
+    return bytes(b)
+
+def typed_swap(obj, depth=0):
+    """Cambia valores por otros tipos para probar validaciones."""
+    junk = [None, 5, -1, 1e308, "x"*600, [], {}, [1], {"a":1}, True, "10.0.0.1", float("inf")]
+    if isinstance(obj, dict):
+        o = {k: typed_swap(v, depth+1) for k, v in obj.items()}
+        if o and random.random() < .25:
+            o[random.choice(list(o))] = random.choice(junk)
+        return o
+    if isinstance(obj, list):
+        o = [typed_swap(v, depth+1) for v in obj]
+        if o and random.random() < .25:
+            o[random.randrange(len(o))] = random.choice(junk)
+        return o
+    return obj
+
+d = tempfile.mkdtemp(); demo.build(d, log=lambda *_: None)
+model_ok = json.load(open(f"{d}/incident-model.json"))
+pcap = bytearray(open(f"{d}/incident.pcap","rb").read())
+
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 600
+for n in range(N):
+    # 1) modelo con tipos cambiados -> cargar, validar, correr motores, informe, runbook
+    data = typed_swap(model_ok)
+    try:
+        m = Model(data); m.validate()
+        res = run_engines(m); render_html(m, res)
+        if m.assets and m.zones:
+            render_runbook(m, build_scenario(m, zones=[next(iter(m.zones))]))
+    except EXPECTED as e: pass
+    except Exception as e: note("modelo-tipos", e)
+    # 2) JSON de funciones / proceso corrompido
+    for kind, obj, imp in (("functions", demo.FUNCTIONS, import_functions), ("process", demo.PROCESS, import_process)):
+        p = os.path.join(tmp, kind + ".json"); open(p, "wb").write(mutate_json(obj if n % 2 else typed_swap(obj)))
+        try:
+            m = Model(); import_architecture(os.path.join(d, "architecture.json"), m) if os.path.exists(os.path.join(d,"architecture.json")) else None
+            imp(p, m); m.validate(); run_engines(m)
+        except EXPECTED as e: pass
+        except Exception as e: note(kind, e)
+    # 2b) arquitectura, OTScope y CSV corrompidos
+    from atalaya.importers import import_assets_csv, import_rules_csv, import_otscope_json
+    otscope = {"dispositivos": [{"ip": "10.0.0.1", "mac": "aa:bb:cc:00:00:01", "tipo": "PLC", "vendor": "X"}],
+               "hallazgos": [{"id": "H1", "severidad": "alta", "origen": "10.0.0.1", "destino": "10.0.0.2", "puerto": 502}]}
+    arch = json.load(open(os.path.join(d, "architecture.json"))) if os.path.exists(os.path.join(d, "architecture.json")) else demo.ARCHITECTURE
+    for kind, obj, imp in (("architecture", arch, import_architecture), ("otscope", otscope, import_otscope_json)):
+        p = os.path.join(tmp, kind + ".json"); open(p, "wb").write(mutate_json(obj if n % 2 else typed_swap(obj)))
+        try:
+            m = Model(); imp(p, m); m.assign_zones(); m.infer_levels(); m.validate(); run_engines(m); render_html(m, run_engines(m))
+        except EXPECTED as e: pass
+        except Exception as e: note(kind, e)
+    csv_text = "name,ip,type,level,zone,criticality,notes\nPLC,10.0.0.5,PLC,1,CTRL,high,x\n"
+    raw = bytearray(csv_text.encode())
+    for _ in range(random.randint(1, 5)):
+        raw[random.randrange(len(raw))] = random.randrange(256)
+    for kind, imp in (("csv-assets", import_assets_csv), ("csv-rules", import_rules_csv)):
+        p = os.path.join(tmp, kind + ".csv"); open(p, "wb").write(bytes(raw))
+        try: imp(p, Model())
+        except EXPECTED as e: pass
+        except Exception as e: note(kind, e)
+    # 3) PCAP corrupto
+    b = bytearray(pcap)
+    for _ in range(random.randint(1, 12)):
+        i = random.randrange(len(b)); b[i] = random.randrange(256)
+    if random.random() < .3: b = b[:random.randrange(len(b))]
+    p = os.path.join(tmp, "x.pcap"); open(p, "wb").write(b)
+    try:
+        import_capture([p], Model())
+    except EXPECTED as e: pass
+    except Exception as e: note("pcap", e)
+
+# JSON anidado en exceso
+deep = "[" * 100000 + "]" * 100000
+p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)
+for name, argv in (("model", ["validate", "-m", p]), ("functions", ["import", "functions", p, "-m", os.path.join(tmp, "o.json")])):
+    try: main(argv)
+    except Exception as e: note("deep-" + name, e)
+for k, v in sorted(bad.items()): print(v, k)
+print("iteraciones:", N, "| problemas distintos:", len(bad))
+sys.exit(1 if bad else 0)

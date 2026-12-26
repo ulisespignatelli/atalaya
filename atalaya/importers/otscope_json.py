@@ -8,7 +8,7 @@ import ipaddress
 import json
 import os
 
-from ..model import ModelError, slug
+from ..model import ModelError, read_json, slug
 
 # (fragmento del nombre del protocolo, puerto por defecto, id de protocolo)
 _PROTOCOLS = [
@@ -36,8 +36,7 @@ def _is_ip(v):
 
 def import_otscope_json(path, model):
     try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
+        d = read_json(path)
         source = f"otscope:{os.path.basename(path)}"
         warnings = ["El JSON de OTScope solo trae conversaciones con hallazgos: los flujos son "
                     "parciales. Para el inventario completo de flujos importá el PCAP."]
@@ -59,6 +58,7 @@ def import_otscope_json(path, model):
                               external_findings=[{"source": "otscope",
                                                   "severity": h.get("severidad", ""),
                                                   "title": h.get("titulo", "")}])
+        model.check_shapes()
         return warnings
     except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
         raise ModelError(f"JSON de OTScope mal formado en {path}: {exc!r}") from exc

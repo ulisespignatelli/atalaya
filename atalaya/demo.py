@@ -5,7 +5,7 @@ import os
 from . import demo_traffic as traffic
 from .engines import run_engines
 from .grid import available as pandapower_available
-from .importers import import_architecture, import_capture, import_process
+from .importers import import_architecture, import_capture, import_functions, import_process
 from .model import Model
 from .render import write_outputs
 
@@ -93,6 +93,32 @@ PROCESS = {
 }
 
 
+# Funciones de la planta: de qué depende cada una y cómo se recupera (etapa 3).
+FUNCTIONS = [
+    {"id": "energia", "name": "Telecontrol de la subestación", "criticality": "high",
+     "requires": {"assets": ["subestacion"], "flows": ["gateway>subestacion:2404"]},
+     "manual_fallback": True, "fallback_note": "Maniobras en la subestación, con personal en sitio.",
+     "rto_minutes": 60, "recovery_minutes": 25},
+    {"id": "bombeo", "name": "Bombeo de agua", "criticality": "high",
+     "requires": {"assets": ["plc-1", "plc-2"], "flows": ["hmi>plc-1:502", "hmi>plc-2:502"]},
+     "manual_fallback": True, "fallback_note": "Arranque y parada desde la botonera local de cada bomba.",
+     "depends_on": ["energia"], "rto_minutes": 120, "recovery_minutes": 30},
+    {"id": "filtrado", "name": "Filtrado", "criticality": "medium",
+     "requires": {"assets": ["plc-s7"]}, "depends_on": ["energia"],
+     "rto_minutes": 180, "recovery_minutes": 40},
+    {"id": "dosificacion", "name": "Dosificación", "criticality": "high",
+     "requires": {"assets": ["plc-logix"], "flows": ["hmi>plc-logix:44818"]},
+     "manual_fallback": True, "fallback_note": "Dosificación manual con la planilla de caudales.",
+     "depends_on": ["filtrado"], "rto_minutes": 90, "recovery_minutes": 20},
+    {"id": "telemetria", "name": "Telemetría del tanque", "criticality": "medium",
+     "requires": {"assets": ["scada", "rtu-1"], "flows": ["scada>rtu-1:20000"]},
+     "manual_fallback": True, "fallback_note": "Lectura manual del nivel dos veces por turno.",
+     "rto_minutes": 60, "recovery_minutes": 20},
+    {"id": "reportes", "name": "Reportes comerciales", "criticality": "low",
+     "requires": {"assets": ["erp"]}, "rto_minutes": 480, "recovery_minutes": 120},
+]
+
+
 def build(out_dir, lang="es", log=print):
     os.makedirs(out_dir, exist_ok=True)
     arch = os.path.join(out_dir, "architecture.json")
@@ -101,6 +127,9 @@ def build(out_dir, lang="es", log=print):
     proc = os.path.join(out_dir, "process.json")
     with open(proc, "w", encoding="utf-8") as f:
         json.dump(PROCESS, f, indent=2, ensure_ascii=False)
+    funcs = os.path.join(out_dir, "functions.json")
+    with open(funcs, "w", encoding="utf-8") as f:
+        json.dump(FUNCTIONS, f, indent=2, ensure_ascii=False)
     with_process = pandapower_available()
     if not with_process:
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
@@ -112,6 +141,7 @@ def build(out_dir, lang="es", log=print):
         model = Model()
         import_architecture(arch, model)
         import_capture([pcap], model)
+        import_functions(funcs, model)
         if with_process:
             import_process(proc, model)
         model.assign_zones()

@@ -28,7 +28,7 @@ def _by_id(results):
 
 class EngineTests(TmpDirTest):
     def test_registry_has_engines(self):
-        self.assertEqual(set(REGISTRY), {"segmentation", "drift", "consequence"})
+        self.assertEqual(set(REGISTRY), {"segmentation", "drift", "consequence", "isolation"})
 
     def test_unknown_engine_is_rejected(self):
         with self.assertRaises(KeyError):
@@ -36,7 +36,7 @@ class EngineTests(TmpDirTest):
 
     def test_baseline_is_clean(self):
         results = run_engines(_scenario(self, traffic.baseline()))
-        self.assertEqual({k: len(v) for k, v in results.items()}, {"segmentation": 0, "drift": 0, "consequence": 0})
+        self.assertEqual({k: len(v) for k, v in results.items()}, {"segmentation": 0, "drift": 0, "consequence": 0, "isolation": 0})
 
     def test_incident_findings(self):
         found = _by_id(run_engines(_scenario(self, traffic.incident())))

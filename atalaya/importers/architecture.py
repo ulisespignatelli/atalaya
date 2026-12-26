@@ -6,13 +6,12 @@ zona para asignar activos por subred.
 import json
 import os
 
-from ..model import ModelError
+from ..model import ModelError, read_json
 
 
 def import_architecture(path, model):
     try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
+        d = read_json(path)
         source = f"arquitectura:{os.path.basename(path)}"
         warnings = []
         title = (d.get("meta") or {}).get("title")
@@ -37,6 +36,7 @@ def import_architecture(path, model):
             model.upsert_flow(src, dst, fl.get("port", 0), "tcp",
                               protocol=str(fl.get("protocol", "")).lower(), declared=True,
                               source=source, flow_id=fl.get("id"))
+        model.check_shapes()
         return warnings
     except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
         raise ModelError(f"arquitectura mal formada en {path}: {exc!r}") from exc
