@@ -253,6 +253,8 @@ class Model:
                     ipaddress.ip_network(cidr, strict=False)
                 except ValueError:
                     problems.append(f"La zona {zid} tiene una subred inválida: {cidr}")
+        from .grid import check_process
+        problems += [f"process: {p}" for p in check_process(self.process, set(self.assets))]
         return problems
 
     def to_dict(self):

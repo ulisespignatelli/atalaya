@@ -8,7 +8,7 @@ from .capture.oui import BUILTIN_OUI, load_oui
 from .capture.pcap import PcapError
 from .engines import REGISTRY, SEVERITIES, run_engines
 from .importers import (import_architecture, import_assets_csv, import_capture,
-                        import_otscope_json, import_rules_csv)
+                        import_otscope_json, import_process, import_rules_csv)
 from .model import Model, ModelError
 from .render import write_outputs
 
@@ -44,6 +44,8 @@ def cmd_import(args):
         warnings = import_rules_csv(args.files[0], model)
     elif args.kind == "otscope":
         warnings = import_otscope_json(args.files[0], model)
+    elif args.kind == "process":
+        warnings = import_process(args.files[0], model)
     else:
         oui = dict(BUILTIN_OUI)
         if args.oui:
@@ -108,7 +110,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
 
     i = sub.add_parser("import", help="suma evidencia al modelo")
-    i.add_argument("kind", choices=["architecture", "assets", "rules", "otscope", "capture"])
+    i.add_argument("kind", choices=["architecture", "assets", "rules", "otscope", "process", "capture"])
     i.add_argument("files", nargs="+")
     i.add_argument("-m", "--model", default=DEFAULT_MODEL)
     i.add_argument("--oui", help="CSV extra de prefijos MAC (solo para capture)")

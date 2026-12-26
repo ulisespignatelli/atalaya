@@ -21,7 +21,7 @@ Un archivo JSON con estas claves de primer nivel:
 | `assets` | Lista de activos |
 | `conduits` | Lista de conductos permitidos entre zonas |
 | `flows` | Lista de flujos de comunicación |
-| `process` | Reservado (`null`). La etapa 2 lo usa para el modelo físico de la red eléctrica |
+| `process` | El proceso físico: red eléctrica y qué opera cada activo (etapa 2). `null` si no se definió. Ver [Proceso físico](#proceso-físico-process) |
 
 ### Zona
 
@@ -63,6 +63,25 @@ Un archivo JSON con estas claves de primer nivel:
 
 La identidad de un flujo es `(src, dst, port, transport)`. Importar la misma evidencia dos veces no lo duplica.
 
+## Proceso físico (`process`)
+
+Lo importa `atalaya import process proceso.json`. Es opcional: sin él, el motor `consequence` no corre y el resto funciona igual.
+
+| Campo | Contenido |
+|---|---|
+| `kind` | `"power"` (la única soportada) |
+| `grid` | `{"builtin": "cigre_mv"}` (también `case9`, `case14`, `example_simple`), una red propia `atalaya.grid/1` en línea, o `{"file": "red.json"}` al importar (se lee y se incrusta, así el modelo queda autocontenido) |
+| `bindings` | Lista de `{"asset", "trips", "note"}`. `trips` son los elementos que el activo puede abrir, como `"line:L1"` o `"load:bombeo-1"`. Tipos: `line`, `trafo`, `load`, `sgen`. Se resuelven por nombre y, si no, por índice |
+| `limits` | `vm_min` (0.95), `vm_max` (1.05) y `loading_max` (100, en %). Definen qué es una violación |
+| `assumptions` | `max_hops` (3), `same_zone` (true) y `conduits` (true): cómo se calcula el alcance de un equipo comprometido |
+| `entries` | Activos que se tratan como puntos de entrada además de los detectados |
+
+La red propia (`atalaya.grid/1`) tiene `buses` (`id`, `vn_kv`), `ext_grids` (`bus`), `trafos` (`hv`, `lv`, `sn_mva`, `vn_hv_kv`, `vn_lv_kv`, `vk_percent`, `vkr_percent`), `lines` (`from`, `to`, `length_km`, `r_ohm_per_km`, `x_ohm_per_km`, `c_nf_per_km`, `max_i_ka`), `loads` y `sgens` (`bus`, `p_mw`, `q_mvar`). Todo elemento necesita un `id` único. Hay un ejemplo completo en `atalaya/demo.py`.
+
+**Por qué no se aceptan archivos de pandapower.** Su JSON puede instanciar clases a partir de nombres que trae el propio archivo. Una herramienta de seguridad no debe deserializar datos no confiables, así que Atalaya solo lee la descripción propia, que es solo datos.
+
+**Cómo se calcula el alcance.** Un equipo alcanza a otro por un flujo (declarado u observado), por un conducto entre sus zonas o por estar en la misma zona. Se sigue hasta `max_hops` saltos. Es un peor caso: no considera filtrado por protocolo ni credenciales, así que sirve como techo.
+
 ## Reglas de fusión
 
 - **Lo primero que se carga gana.** Si importás la arquitectura declarada antes que la captura, un dato observado nunca pisa uno declarado; solo completa lo que falta. Las listas (`protocols`, `sources`, `cidrs`) se unen.
@@ -96,8 +115,10 @@ class MiMotor(Engine):
         return out
 ```
 
-2. Importarlo al final de `atalaya/engines/__init__.py` (`from . import drift, segmentation, mi_motor`).
+2. Importarlo al final de `atalaya/engines/__init__.py` (`from . import consequence, drift, segmentation, mi_motor`).
 3. Agregar pruebas en `tests/`. Cada motor debe tener al menos un caso limpio (sin hallazgos) y uno con hallazgos.
+
+Si el motor produce datos que no son hallazgos (una tabla, un ranking), devolvé un `FindingList` y poné los datos en `.extra`: se guardan en `results.json` y el informe los puede dibujar (así lo hace `consequence`). Si usa una dependencia opcional, importala adentro de `run` y devolvé un hallazgo informativo cuando falte.
 
 Un motor **no debe modificar el modelo**. Si necesita datos derivados, los calcula adentro o los pide a un importador.
 
@@ -109,7 +130,7 @@ Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que u
 
 | Etapa | Qué agrega al modelo |
 |---|---|
-| 2. Consecuencias | `process`: red eléctrica (barras, líneas, inversores, interruptores) y el vínculo entre activos cibernéticos y elementos físicos |
+| 2. Consecuencias (hecha) | `process`: red eléctrica y el vínculo entre activos y elementos físicos. Ver arriba |
 | 3. Aislamiento | Dependencias entre funciones y la noción de "aislar una zona" como operación sobre el modelo |
 | 4. Reglas como código | Eventos observados como entrada de los motores de detección |
 | 5. Detección por proceso | Series temporales asociadas a variables del proceso |

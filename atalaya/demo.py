@@ -4,7 +4,8 @@ import os
 
 from . import demo_traffic as traffic
 from .engines import run_engines
-from .importers import import_architecture, import_capture
+from .grid import available as pandapower_available
+from .importers import import_architecture, import_capture, import_process
 from .model import Model
 from .render import write_outputs
 
@@ -52,12 +53,58 @@ ARCHITECTURE = {
     ],
 }
 
+_LN = {"r_ohm_per_km": 0.25, "x_ohm_per_km": 0.12, "c_nf_per_km": 10}
+
+
+def _line(lid, a, b, km, max_ka):
+    return dict({"id": lid, "from": a, "to": b, "length_km": km, "max_i_ka": max_ka}, **_LN)
+
+
+# Red eléctrica ficticia de la distribuidora y qué equipo opera cada elemento (etapa 2).
+PROCESS = {
+    "kind": "power",
+    "grid": {
+        "schema": "atalaya.grid/1", "name": "Red de media tensión (ficticia)",
+        "buses": [{"id": "ET", "vn_kv": 132}, {"id": "MT", "vn_kv": 13.2},
+                  {"id": "B-BOMBEO-1", "vn_kv": 13.2}, {"id": "B-BOMBEO-2", "vn_kv": 13.2},
+                  {"id": "B-FILTRADO", "vn_kv": 13.2}, {"id": "B-DOSIF", "vn_kv": 13.2},
+                  {"id": "B-TANQUE", "vn_kv": 13.2}],
+        "ext_grids": [{"id": "red-externa", "bus": "ET"}],
+        "trafos": [{"id": "T1", "hv": "ET", "lv": "MT", "sn_mva": 16, "vn_hv_kv": 132,
+                    "vn_lv_kv": 13.2, "vk_percent": 10.5, "vkr_percent": 0.5}],
+        "lines": [_line("L1", "MT", "B-BOMBEO-1", 4, 0.22), _line("L2", "MT", "B-BOMBEO-2", 4, 0.22),
+                  _line("L-ENLACE", "B-BOMBEO-1", "B-BOMBEO-2", 1, 0.18),
+                  _line("L3", "MT", "B-FILTRADO", 3, 0.25), _line("L4", "MT", "B-DOSIF", 2, 0.20),
+                  _line("L5", "MT", "B-TANQUE", 6, 0.20)],
+        "loads": [{"id": "bombeo-1", "bus": "B-BOMBEO-1", "p_mw": 2.4, "q_mvar": 1.0},
+                  {"id": "bombeo-2", "bus": "B-BOMBEO-2", "p_mw": 2.4, "q_mvar": 1.0},
+                  {"id": "filtrado", "bus": "B-FILTRADO", "p_mw": 1.5, "q_mvar": 0.6},
+                  {"id": "dosificacion", "bus": "B-DOSIF", "p_mw": 0.6, "q_mvar": 0.2},
+                  {"id": "tanque", "bus": "B-TANQUE", "p_mw": 0.4, "q_mvar": 0.15}],
+    },
+    "bindings": [
+        {"asset": "subestacion", "trips": ["trafo:T1"], "note": "Interruptor general de la subestación"},
+        {"asset": "plc-1", "trips": ["line:L1"], "note": "Interruptor del alimentador de bombeo 1"},
+        {"asset": "plc-2", "trips": ["line:L2"], "note": "Interruptor del alimentador de bombeo 2"},
+        {"asset": "plc-s7", "trips": ["line:L3", "load:filtrado"]},
+        {"asset": "plc-logix", "trips": ["line:L4", "load:dosificacion"]},
+        {"asset": "rtu-1", "trips": ["line:L5", "load:tanque"]},
+    ],
+}
+
 
 def build(out_dir, lang="es", log=print):
     os.makedirs(out_dir, exist_ok=True)
     arch = os.path.join(out_dir, "architecture.json")
     with open(arch, "w", encoding="utf-8") as f:
         json.dump(ARCHITECTURE, f, indent=2, ensure_ascii=False)
+    proc = os.path.join(out_dir, "process.json")
+    with open(proc, "w", encoding="utf-8") as f:
+        json.dump(PROCESS, f, indent=2, ensure_ascii=False)
+    with_process = pandapower_available()
+    if not with_process:
+        log("pandapower no está instalado: el demo omite las consecuencias físicas "
+            "(pip install \"atalaya[consequence]\").")
     summary = {}
     for name, cap in (("baseline", traffic.baseline()), ("incident", traffic.incident())):
         pcap = os.path.join(out_dir, f"{name}.pcap")
@@ -65,6 +112,8 @@ def build(out_dir, lang="es", log=print):
         model = Model()
         import_architecture(arch, model)
         import_capture([pcap], model)
+        if with_process:
+            import_process(proc, model)
         model.assign_zones()
         model.infer_levels()
         results = run_engines(model)

@@ -15,6 +15,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -v
+      - name: Probar sin dependencias (núcleo)
+        run: python -m unittest discover -s tests -v
+      - name: Instalar el motor de consecuencias (pandapower)
+        if: matrix.python == '3.13'
+        run: pip install ".[consequence]"
+      - name: Probar con pandapower
+        if: matrix.python == '3.13'
+        run: python -m unittest discover -s tests -v
       - name: Demo de punta a punta
         run: python -m atalaya demo -o demo-out

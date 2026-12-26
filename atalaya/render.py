@@ -21,6 +21,14 @@ T = {
                                                          "low": "BAJA", "info": "INFO"},
         "foot": "Atalaya analiza evidencia ya recolectada. No envía tráfico ni escanea ninguna red.",
         "toomany": "Demasiados activos para dibujar el mapa.", "inferred": "(inferido)",
+        "cq": "Consecuencias físicas",
+        "cq_hint": "Qué pasa con el suministro si se pierde el control de cada equipo. Caso base: "
+                   "{mw} MW de carga. Una \"entrada expuesta\" es un equipo no confiable junto con "
+                   "todo lo que alcanza (peor caso, con movimiento lateral).",
+        "cq_scn": "Escenario", "cq_kind": "Tipo", "cq_assets": "Equipos", "cq_lost": "Sin servicio",
+        "cq_extra": "Efectos en la red", "cq_entry": "entrada expuesta", "cq_direct": "control directo",
+        "cq_collapse": "colapso (el flujo de potencia no converge)", "cq_over": "sobrecarga",
+        "cq_volt": "tensión fuera de rango",
     },
     "en": {
         "title": "Atalaya: plant report", "model": "Model", "zones": "Zones",
@@ -35,6 +43,14 @@ T = {
                                                          "low": "LOW", "info": "INFO"},
         "foot": "Atalaya analyzes evidence that has already been collected. It never sends traffic or scans any network.",
         "toomany": "Too many assets to draw the map.", "inferred": "(inferred)",
+        "cq": "Physical consequences",
+        "cq_hint": "What happens to supply if each device is taken over. Base case: {mw} MW of load. "
+                   "An \"exposed entry\" is an untrusted device plus everything it can reach "
+                   "(worst case, with lateral movement).",
+        "cq_scn": "Scenario", "cq_kind": "Type", "cq_assets": "Devices", "cq_lost": "Unserved",
+        "cq_extra": "Grid effects", "cq_entry": "exposed entry", "cq_direct": "direct control",
+        "cq_collapse": "collapse (power flow does not converge)", "cq_over": "overload",
+        "cq_volt": "voltage out of range",
     },
 }
 
@@ -46,7 +62,9 @@ def results_payload(model, results):
     return {"tool": "atalaya", "model_name": model.meta.get("name", ""),
             "summary": {"zones": len(model.zones), "assets": len(model.assets),
                         "flows": len(model.flows), "findings": sev},
-            "engines": {n: {"title": REGISTRY[n].title, "findings": fs} for n, fs in findings.items()}}
+            "engines": {n: dict({"title": REGISTRY[n].title, "findings": fs},
+                                **({"extra": results[n].extra} if getattr(results[n], "extra", None) else {}))
+                        for n, fs in findings.items()}}
 
 
 def _band_order(model):
@@ -129,6 +147,36 @@ def _map(model, payload, t):
     return "".join(out)
 
 
+def _consequences(payload, t):
+    """Tabla de consecuencias físicas (solo si el motor produjo datos)."""
+    e = html.escape
+    extra = (payload["engines"].get("consequence") or {}).get("extra")
+    if not extra or not extra.get("scenarios"):
+        return ""
+    rows = []
+    for sc in extra["scenarios"]:
+        pct = min(max(sc["unserved_pct"], 0), 100)
+        kind = t["cq_entry"] if sc["kind"] == "entry" else t["cq_direct"]
+        why = f" ({e(sc['reason'])})" if sc.get("reason") else ""
+        fx = []
+        if sc["collapsed"]:
+            fx.append(t["cq_collapse"])
+        if sc["new_overloads"]:
+            fx.append(f"{t['cq_over']}: {', '.join(sc['new_overloads'][:4])}")
+        if sc["voltage_violations"]:
+            fx.append(f"{t['cq_volt']}: {', '.join(sc['voltage_violations'][:4])}")
+        sev = sc.get("severity") or "none"
+        rows.append(
+            f"<tr><td><b>{e(sc['label'])}</b>{why}</td><td>{e(kind)}</td>"
+            f"<td>{e(', '.join(sc['assets'][:5]))}{'…' if len(sc['assets']) > 5 else ''}</td>"
+            f'<td class="num">{sc["unserved_mw"]:g} MW<div class="bar sev-{e(sev)}"><i style="width:{pct:g}%"></i></div></td>'
+            f"<td>{e('; '.join(fx))}</td></tr>")
+    hint = t["cq_hint"].replace("{mw}", f"{extra['base_mw']:g}")
+    return (f"<h2>{e(t['cq'])}</h2><p class=\"muted\">{e(hint)}</p>"
+            f"<table><tr><th>{e(t['cq_scn'])}</th><th>{e(t['cq_kind'])}</th><th>{e(t['cq_assets'])}</th>"
+            f"<th>{e(t['cq_lost'])}</th><th>{e(t['cq_extra'])}</th></tr>{''.join(rows)}</table>")
+
+
 def render_html(model, results, lang="es"):
     t = T.get(lang, T["es"])
     e = html.escape
@@ -171,6 +219,9 @@ th,td{{text-align:left;padding:.4rem .5rem;border-bottom:1px solid #e6eaf0;verti
 ul.f{{list-style:none;padding:0}} ul.f li{{border-left:4px solid #9aa4b2;padding:.4rem .7rem;margin:.4rem 0;background:#f8f9fb}}
 li.sev-high{{border-color:#e5484d!important}} li.sev-medium{{border-color:#d9822b!important}} li.sev-low{{border-color:#c9a400!important}}
 ul.f span{{color:#4a5565;font-size:.88rem}} ul.f span.ref{{color:#6b7686;font-size:.8rem}}
+td.num{{white-space:nowrap}} .bar{{height:6px;background:#e6eaf0;border-radius:3px;margin-top:3px;min-width:80px}}
+.bar i{{display:block;height:100%;border-radius:3px;background:#9aa4b2}}
+.bar.sev-high i{{background:#e5484d}} .bar.sev-medium i{{background:#d9822b}} .bar.sev-low i{{background:#c9a400}}
 svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;background:#fbfcfd}}
 </style></head><body>
 <h1>{e(t['title'])}</h1><p class="muted">{e(name)}</p>
@@ -180,6 +231,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 <div class="card"><b>{s['findings']['high']}</b>{e(t['sev']['high'])}</div>
 <div class="card"><b>{s['findings']['medium']}</b>{e(t['sev']['medium'])}</div></div>
 <h2>{e(t['findings'])}</h2>{''.join(fblocks)}
+{_consequences(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>
