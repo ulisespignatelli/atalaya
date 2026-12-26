@@ -165,3 +165,9 @@ Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que u
 | 6. Cobertura | Qué motores cubren qué activos y caminos |
 
 Cada etapa agrega datos al modelo y motores que lo leen. Cambios que rompan el esquema suben la versión (`atalaya.plant/2`).
+
+## API y frontend
+
+`atalaya/api.py` arma una aplicación FastAPI a partir de un modelo ya cargado: corre los motores una vez, guarda la salida de `results_payload` y la sirve por GET. No tiene estado ni escribe nada. El comando `atalaya serve` la levanta con uvicorn. Es un extra (`pip install "atalaya[api]"`) para que el núcleo siga sin dependencias.
+
+El frontend (`atalaya-web`, React + Vite + TypeScript) es otro repositorio. Valida cada respuesta contra tipos estrictos antes de mostrarla y trata todo texto del modelo como no confiable. Cuando se sumen escritura, usuarios y roles (etapa 10), la API tendrá que incorporar autenticación, autorización y registro de auditoría antes de aceptar ningún cambio.

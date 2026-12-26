@@ -107,6 +107,26 @@ def cmd_run(args):
     return 1 if any(SEVERITIES.index(f.severity) <= limit for fs in results.values() for f in fs) else 0
 
 
+def cmd_serve(args):
+    try:
+        import uvicorn
+        from .api import create_app
+        model = _load(args.model)
+        app = create_app(model, origins=args.cors_origin or None, docs=args.docs)
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except ImportError:
+        print('error: falta uvicorn: instalá el extra con pip install "atalaya[api]"', file=sys.stderr)
+        return 2
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("aviso: la API no tiene autenticación; no la expongas fuera de tu equipo sin un proxy "
+              "con control de acceso delante", file=sys.stderr)
+    print(f"API de solo lectura en http://{args.host}:{args.port}/api/health")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info", server_header=False)
+    return 0
+
+
 def cmd_engines(_args):
     for name, cls in REGISTRY.items():
         print(f"{name:14} {cls.title}")
@@ -163,6 +183,15 @@ def main(argv=None):
     b.add_argument("--shutdown", action="append", metavar="ACTIVO", help="apagar un equipo (repetible)")
     b.add_argument("-o", "--out", default="runbook.md")
     b.set_defaults(func=cmd_runbook)
+
+    sv = sub.add_parser("serve", help="levanta la API de solo lectura para el frontend")
+    sv.add_argument("-m", "--model", default=DEFAULT_MODEL)
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--cors-origin", action="append", metavar="URL",
+                    help="origen del frontend permitido (repetible; por defecto http://localhost:5173)")
+    sv.add_argument("--docs", action="store_true", help="habilita /docs (solo para desarrollo)")
+    sv.set_defaults(func=cmd_serve)
 
     sub.add_parser("engines", help="lista los motores disponibles").set_defaults(func=cmd_engines)
 

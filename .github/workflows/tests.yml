@@ -19,7 +19,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Instalar el motor de consecuencias (pandapower)
         if: matrix.python == '3.13'
-        run: pip install ".[consequence]"
+        run: pip install ".[consequence,api]"
       - name: Probar con pandapower
         if: matrix.python == '3.13'
         run: python -m unittest discover -s tests -v

@@ -111,6 +111,25 @@ La pregunta que plantea CISA CI Fortify: **¿la planta puede operar si hay que c
 
 Probado con los archivos reales de `der-ot-security` (coincide con su validador: mismos 3 flujos sin conducto) y de `ot-security-skills`.
 
+## API y frontend
+
+Atalaya tiene una API de solo lectura (FastAPI, extra opcional) para que una interfaz web consuma el modelo y los resultados. El frontend vive en otro repositorio, [`atalaya-web`](https://github.com/ulisespignatelli/atalaya-web), y se levanta por separado.
+
+```bash
+pip install -e ".[consequence,api]"
+python -m atalaya demo
+python -m atalaya serve -m atalaya-demo/incident-model.json   # http://127.0.0.1:8000
+```
+
+| Endpoint | Devuelve |
+|---|---|
+| `GET /api/health` | estado y versión |
+| `GET /api/plant` | zonas, equipos, flujos, conductos y funciones del modelo |
+| `GET /api/results` | hallazgos de todos los motores, con consecuencias y aislamiento |
+| `GET /api/runbook?zone=DMZ` | runbook de un escenario (`zone`, `asset`, `shutdown`, `outside`) |
+
+Escucha solo en 127.0.0.1, valida el encabezado `Host`, tiene CORS cerrado a los orígenes que indiques con `--cors-origin` y no tiene autenticación: no la expongas fuera de tu equipo sin un proxy con control de acceso.
+
 ## Cómo se suman los motores
 
 Un motor es una clase que lee el modelo y devuelve hallazgos. Ver la guía en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#agregar-un-motor).
