@@ -113,7 +113,7 @@ Probado con los archivos reales de `der-ot-security` (coincide con su validador:
 
 ## API y frontend
 
-Atalaya tiene una API de solo lectura (FastAPI, extra opcional) para que una interfaz web consuma el modelo y los resultados. El frontend vive en otro repositorio, [`atalaya-web`](https://github.com/ulisespignatelli/atalaya-web), y se levanta por separado.
+Atalaya tiene una API de solo lectura (FastAPI, extra opcional) para que una interfaz web consuma el modelo y los resultados. El frontend vive en otro repositorio, [`atalaya-frontend`](https://github.com/ulisespignatelli/atalaya-frontend), y se levanta por separado.
 
 ```bash
 pip install -e ".[consequence,api]"
