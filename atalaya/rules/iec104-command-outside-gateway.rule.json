@@ -1,0 +1,45 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "iec104-command-outside-gateway",
+  "title": "Comando IEC 104 desde un origen que no es la pasarela",
+  "severity": "high",
+  "description": "Los comandos de telecontrol a la subestación salen solo de la pasarela de datos. Un comando desde otro equipo puede maniobrar la red eléctrica.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0855 (Unauthorized Command Message)",
+    "IEC 62443-3-3 SR 5.2 (protección del límite de zona)"
+  ],
+  "tags": [
+    "iec104",
+    "subestación"
+  ],
+  "match": {
+    "protocol": "iec104",
+    "state_changing": true,
+    "src": {
+      "not_asset": [
+        "gateway"
+      ]
+    }
+  },
+  "tests": [
+    {
+      "name": "el SCADA manda un comando directo a la subestación",
+      "capture": "captures/iec104-scada-command.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.20"
+        ]
+      }
+    },
+    {
+      "name": "la pasarela manda su comando habitual",
+      "capture": "captures/benign.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

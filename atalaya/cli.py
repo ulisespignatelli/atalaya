@@ -73,6 +73,56 @@ def cmd_runbook(args):
     return 0
 
 
+def _rules_dir(arg):
+    import os
+    return arg or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
+
+
+def cmd_detect(args):
+    from .detect import load_rules, run_rules
+    from .detect.store import normalize
+    model = _load(args.model)
+    rules = load_rules(_rules_dir(args.rules))
+    try:
+        result = run_rules(rules, args.captures, model)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    model.detections = normalize(result)
+    model.save(args.model)
+    by_rule = {}
+    for a in result["alerts"]:
+        by_rule.setdefault(a["rule"], []).append(a)
+    print(f"{len(rules)} regla(s) sobre {result['events']} evento(s) de {len(args.captures)} captura(s)")
+    for r in rules:
+        al = by_rule.get(r.id, [])
+        hosts = sorted({a["src_ip"] for a in al})
+        print(f"  {r.severity.upper():6} {r.id}: {len(al)} alerta(s)" + (f" desde {', '.join(hosts[:4])}" if hosts else ""))
+    print(f"Detecciones guardadas en {args.model}. Corré 'atalaya run' para verlas como hallazgos.")
+    return 0
+
+
+def cmd_rules(args):
+    from .detect import RuleError, load_rules, run_rule_tests
+    directory = _rules_dir(args.dir)
+    try:
+        rules = load_rules(directory)
+    except RuleError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.action == "validate":
+        for r in rules:
+            print(f"  {r.severity.upper():6} {r.id}: {r.title}")
+        print(f"{len(rules)} regla(s) válidas")
+        return 0
+    results = run_rule_tests(rules, directory)
+    for r in results:
+        print(f"  {'OK  ' if r['ok'] else 'FALLA'} {r['rule']} | {r['test']} | {r['detail']}")
+    bad = sum(1 for r in results if not r["ok"])
+    print(f"{len(results) - bad} de {len(results)} prueba(s) correctas")
+    return 1 if bad else 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -153,6 +203,17 @@ def main(argv=None):
     i.add_argument("-m", "--model", default=DEFAULT_MODEL)
     i.add_argument("--oui", help="CSV extra de prefijos MAC (solo para capture)")
     i.set_defaults(func=cmd_import)
+
+    dt = sub.add_parser("detect", help="aplica reglas de detección a capturas y guarda las alertas en el modelo")
+    dt.add_argument("captures", nargs="+", help="capturas PCAP/PCAPNG")
+    dt.add_argument("-m", "--model", default=DEFAULT_MODEL)
+    dt.add_argument("-r", "--rules", help="carpeta con *.rule.json (por defecto, las reglas incluidas)")
+    dt.set_defaults(func=cmd_detect)
+
+    ru = sub.add_parser("rules", help="valida o prueba las reglas de detección")
+    ru.add_argument("action", choices=["validate", "test"])
+    ru.add_argument("dir", nargs="?", help="carpeta con *.rule.json (por defecto, las reglas incluidas)")
+    ru.set_defaults(func=cmd_rules)
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")

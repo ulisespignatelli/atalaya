@@ -1,0 +1,43 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "modbus-write-from-unknown-host",
+  "title": "Escritura Modbus desde un equipo que no está en el inventario",
+  "severity": "high",
+  "description": "Modbus no autentica: quien llega al puerto 502 puede mover consignas y salidas. Si el origen ni siquiera está declarado, es un equipo nuevo o ajeno cambiando el proceso.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0855 (Unauthorized Command Message)",
+    "IEC 62443-2-1 (inventario de activos)"
+  ],
+  "tags": [
+    "modbus",
+    "deriva"
+  ],
+  "match": {
+    "protocol": "modbus",
+    "state_changing": true,
+    "src": {
+      "unknown": true
+    }
+  },
+  "tests": [
+    {
+      "name": "un equipo nuevo escribe registros en un PLC",
+      "capture": "captures/incident.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.99"
+        ]
+      }
+    },
+    {
+      "name": "la estación de ingeniería escribe un registro",
+      "capture": "captures/benign.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

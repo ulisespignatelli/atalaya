@@ -26,7 +26,7 @@ python3 -m atalaya run -o out/ --lang en
 
 Python 3.9+, zero dependencies in the core (`pip install "atalaya[consequence]"` adds `pandapower` for the consequence engine). Read-only: it analyzes evidence you already have and never sends traffic.
 
-## Stages 1 to 3 (today)
+## Stages 1 to 4 (today)
 
 Plant model (zones, assets, conduits, flows, with provenance) · importers (architecture JSON, CSV assets and firewall rules, OTScope JSON, PCAP/PCAPNG) · `segmentation` engine (missing conduits, IT-to-plant Purdue jumps, public IPs, unzoned assets) · `drift` engine (unknown assets, undeclared flows, silent rules) · `consequence` engine (opens the grid elements each device operates, solves the power flow with `pandapower`, and reports MW unserved, overloads and voltage violations, per device and from every exposed entry point) · self-contained HTML report.
 
@@ -38,9 +38,11 @@ Atalaya never opens pandapower files (their JSON format can instantiate arbitrar
 
 ![Isolation](docs/img/aislamiento.png)
 
+`detection` engine (detection as code: rules are plain JSON data, no regex, no code, no YAML; each rule ships tests against PCAPs with at least one positive and one negative case; thresholds, selectors by asset, zone, CIDR, unknown or public IP; 7 built-in rules) · `atalaya detect capture.pcap -m model.json` · `atalaya rules validate|test`. See [docs/REGLAS.md](docs/REGLAS.md) (Spanish).
+
 Security: every file is untrusted input. JSON, types, ports and sizes are validated, nothing is deserialized with code, runbook text is escaped, and the code is checked with `bandit` and fuzzing in CI.
 
-Roadmap: detection-as-code for OT, process-aware detection, coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
+Roadmap: process-aware detection, coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
 
 ## License
 

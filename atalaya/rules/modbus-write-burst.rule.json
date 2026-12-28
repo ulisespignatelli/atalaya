@@ -1,0 +1,51 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "modbus-write-burst",
+  "title": "Ráfaga de escrituras Modbus",
+  "severity": "medium",
+  "description": "Muchas escrituras seguidas hacia un mismo equipo no son un cambio de consigna de operación: pueden ser un barrido, una prueba de fuerza bruta o una herramienta fuera de control.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0836 (Modify Parameter)"
+  ],
+  "tags": [
+    "modbus"
+  ],
+  "match": {
+    "protocol": "modbus",
+    "state_changing": true
+  },
+  "threshold": {
+    "count": 5,
+    "window_s": 10,
+    "group_by": [
+      "src",
+      "dst"
+    ]
+  },
+  "tests": [
+    {
+      "name": "seis escrituras en dos segundos",
+      "capture": "captures/modbus-burst.pcap",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.50"
+        ]
+      }
+    },
+    {
+      "name": "tres escrituras no llegan al umbral",
+      "capture": "captures/incident.pcap",
+      "expect": {
+        "alerts": 0
+      }
+    },
+    {
+      "name": "operación normal",
+      "capture": "captures/benign.pcap",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "ot-traffic-with-public-ip",
+  "title": "Tráfico industrial con una dirección de internet",
+  "severity": "high",
+  "description": "Los protocolos industriales no deberían cruzar hacia ni desde direcciones públicas.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0883 (Internet Accessible Device)",
+    "IEC 62443-3-2 (zonas y conductos)"
+  ],
+  "tags": [
+    "exposición"
+  ],
+  "match": {
+    "any_of": [
+      {
+        "src": {
+          "public": true
+        }
+      },
+      {
+        "dst": {
+          "public": true
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "una IP pública abre una sesión OPC UA con la pasarela",
+      "capture": "captures/incident.pcap",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "93.184.216.34"
+        ]
+      }
+    },
+    {
+      "name": "operación normal",
+      "capture": "captures/benign.pcap",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

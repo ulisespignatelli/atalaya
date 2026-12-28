@@ -1,0 +1,54 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "ot-critical-function-outside-engineering",
+  "title": "Función crítica sobre un equipo de control desde un origen que no es de ingeniería",
+  "severity": "high",
+  "description": "Parar, reiniciar, descargar o reprogramar un controlador debería salir solo de la estación de ingeniería. Cualquier otro origen es un cambio no autorizado o un atacante.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0816 (Device Restart/Shutdown)",
+    "MITRE ATT&CK for ICS T0843 (Program Download)",
+    "IEC 62443-3-3 SR 2.1 (autorización)"
+  ],
+  "tags": [
+    "s7comm",
+    "dnp3",
+    "integridad"
+  ],
+  "match": {
+    "critical": true,
+    "src": {
+      "not_asset": [
+        "eng-ws"
+      ]
+    }
+  },
+  "tests": [
+    {
+      "name": "un equipo desconocido detiene el PLC S7",
+      "capture": "captures/incident.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.99"
+        ]
+      }
+    },
+    {
+      "name": "la estación de ingeniería descarga y reinicia a propósito",
+      "capture": "captures/engineering-critical.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 0
+      }
+    },
+    {
+      "name": "operación normal",
+      "capture": "captures/benign.pcap",
+      "model": "captures/planta.json",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

@@ -104,6 +104,27 @@ for n in range(N):
     except EXPECTED as e: pass
     except Exception as e: note("pcap", e)
 
+    # 4) reglas de detección corruptas (formato, tipos, valores hostiles) y capturas corruptas contra las reglas
+    from atalaya.detect import load_rule_file, run_rules, load_rules
+    rules_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "atalaya", "rules")
+    if n == 0:
+        builtin = load_rules(rules_dir)
+        rule_files = [f for f in sorted(os.listdir(rules_dir)) if f.endswith(".rule.json")]
+        planta = Model.load(os.path.join(rules_dir, "captures", "planta.json"))
+        small = os.path.join(rules_dir, "captures", "incident.pcap")
+    rf = random.choice(rule_files)
+    rule_obj = json.load(open(os.path.join(rules_dir, rf), encoding="utf-8"))
+    p = os.path.join(tmp, "f.rule.json"); open(p, "wb").write(mutate_json(rule_obj) if n % 2 else json.dumps(typed_swap(rule_obj)).encode())
+    try:
+        r = load_rule_file(p)
+        run_rules([r], [small], planta)
+    except EXPECTED as e: pass
+    except Exception as e: note("regla", e)
+    try:
+        run_rules(builtin, [p2 for p2 in (os.path.join(tmp, "x.pcap"),)], planta)
+    except EXPECTED as e: pass
+    except Exception as e: note("pcap-vs-reglas", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)

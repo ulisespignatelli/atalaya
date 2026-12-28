@@ -141,6 +141,11 @@ class Model:
             self.process = d.get("process")
             from .functions import load_records
             self.functions = {f["id"]: f for f in load_records(d.get("functions", []))}
+            from .detect.store import DetectionError, normalize
+            try:
+                self.detections = normalize(d.get("detections"))
+            except DetectionError as exc:
+                raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
         except (KeyError, TypeError, AttributeError) as exc:
@@ -206,6 +211,10 @@ class Model:
         if rec.get("ip"):
             self._ip[rec["ip"]] = aid
         return aid
+
+    def asset_at(self, ip):
+        """Id del activo con esa IP, o None."""
+        return self._ip.get(ip)
 
     def zone_of(self, aid):
         return self.assets.get(aid, {}).get("zone") or None
@@ -359,7 +368,8 @@ class Model:
                 "assets": sorted(self.assets.values(), key=ipkey), "conduits": self.conduits,
                 "flows": sorted(self.flows.values(), key=lambda f: f["id"]),
                 "process": self.process,
-                "functions": [self.functions[k] for k in sorted(self.functions)]}
+                "functions": [self.functions[k] for k in sorted(self.functions)],
+                **({"detections": self.detections} if self.detections["rules"] else {})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

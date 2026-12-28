@@ -1,0 +1,51 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "ot-connection-scan",
+  "title": "Sondeo de puertos industriales",
+  "severity": "medium",
+  "description": "Varios intentos de conexión a puertos de protocolos industriales en pocos segundos desde un mismo origen: reconocimiento de la red de control.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0846 (Remote System Discovery)",
+    "MITRE ATT&CK for ICS T0888 (Remote System Information Discovery)"
+  ],
+  "tags": [
+    "reconocimiento"
+  ],
+  "match": {
+    "event": "connect",
+    "protocol": [
+      "modbus",
+      "s7comm",
+      "dnp3",
+      "enip",
+      "iec104",
+      "opcua"
+    ]
+  },
+  "threshold": {
+    "count": 3,
+    "window_s": 10,
+    "group_by": [
+      "src"
+    ]
+  },
+  "tests": [
+    {
+      "name": "un equipo prueba Modbus, S7 y DNP3 en un segundo",
+      "capture": "captures/incident.pcap",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.99"
+        ]
+      }
+    },
+    {
+      "name": "operación normal",
+      "capture": "captures/benign.pcap",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

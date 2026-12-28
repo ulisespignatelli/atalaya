@@ -36,6 +36,9 @@ T = {
         "iso_lost": "Perdidas", "iso_detail": "Afectadas", "iso_rec": "Orden de recuperación",
         "iso_fn": "Función", "iso_min": "Min propios", "iso_fin": "Lista al minuto", "iso_rto": "RTO",
         "iso_met": "¿Cumple?", "iso_yes": "sí", "iso_no": "NO",
+        "det": "Detección en la red", "det_hint": "Reglas de detección aplicadas a las capturas, con su cantidad de alertas. Cada regla trae sus propias pruebas.",
+        "det_rule": "Regla", "det_sev": "Severidad", "det_alerts": "Alertas", "det_events": "Eventos", "det_hosts": "Orígenes",
+        "det_info": "eventos analizados en",
     },
     "en": {
         "title": "Atalaya: plant report", "model": "Model", "zones": "Zones",
@@ -65,6 +68,9 @@ T = {
         "iso_lost": "Lost", "iso_detail": "Affected", "iso_rec": "Recovery order",
         "iso_fn": "Function", "iso_min": "Own min", "iso_fin": "Ready at minute", "iso_rto": "RTO",
         "iso_met": "Met?", "iso_yes": "yes", "iso_no": "NO",
+        "det": "Network detection", "det_hint": "Detection rules applied to the captures, with their alert counts. Each rule ships its own tests.",
+        "det_rule": "Rule", "det_sev": "Severity", "det_alerts": "Alerts", "det_events": "Events", "det_hosts": "Sources",
+        "det_info": "events analysed in",
     },
 }
 
@@ -224,6 +230,24 @@ def _isolation(payload, t):
     return out
 
 
+def _detection(payload, t):
+    """Tabla de reglas de detección con sus alertas (solo si hay reglas aplicadas)."""
+    e = html.escape
+    extra = (payload["engines"].get("detection") or {}).get("extra")
+    if not extra or not extra.get("rules"):
+        return ""
+    rows = "".join(
+        f"<tr><td><b>{e(r['title'])}</b><br><span class=\"muted\">{e(r['id'])}</span></td>"
+        f"<td>{e(t['sev'][r['severity']])}</td><td class=\"num\">{r['alerts']}</td>"
+        f"<td class=\"num\">{r['events']}</td><td class=\"num\">{r['hosts']}</td></tr>"
+        for r in sorted(extra["rules"], key=lambda r: (-r["alerts"], r["id"])))
+    caps = ", ".join(extra.get("captures", []))
+    return (f"<h2>{e(t['det'])}</h2><p class=\"muted\">{e(t['det_hint'])} "
+            f"{extra.get('events', 0)} {e(t['det_info'])} {e(caps)}.</p>"
+            f"<table><tr><th>{e(t['det_rule'])}</th><th>{e(t['det_sev'])}</th><th>{e(t['det_alerts'])}</th>"
+            f"<th>{e(t['det_events'])}</th><th>{e(t['det_hosts'])}</th></tr>{rows}</table>")
+
+
 def render_html(model, results, lang="es"):
     t = T.get(lang, T["es"])
     e = html.escape
@@ -280,6 +304,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 <h2>{e(t['findings'])}</h2>{''.join(fblocks)}
 {_consequences(payload, t)}
 {_isolation(payload, t)}
+{_detection(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

@@ -3,6 +3,8 @@ import json
 import os
 
 from . import demo_traffic as traffic
+from .detect import load_rules, run_rules
+from .detect.store import normalize
 from .engines import run_engines
 from .grid import available as pandapower_available
 from .importers import import_architecture, import_capture, import_functions, import_process
@@ -134,6 +136,7 @@ def build(out_dir, lang="es", log=print):
     if not with_process:
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
             "(pip install \"atalaya[consequence]\").")
+    rules = load_rules(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules"))
     summary = {}
     for name, cap in (("baseline", traffic.baseline()), ("incident", traffic.incident())):
         pcap = os.path.join(out_dir, f"{name}.pcap")
@@ -146,6 +149,7 @@ def build(out_dir, lang="es", log=print):
             import_process(proc, model)
         model.assign_zones()
         model.infer_levels()
+        model.detections = normalize(run_rules(rules, [pcap], model))
         results = run_engines(model)
         sub = os.path.join(out_dir, name)
         model.save(os.path.join(out_dir, f"{name}-model.json"))

@@ -6,4 +6,3 @@ atalaya-model.json
 .venv/
 dist/
 *.egg-info/
-runbook.md

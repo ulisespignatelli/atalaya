@@ -43,8 +43,8 @@ class DemoAndCliTests(TmpDirTest):
         summary = demo.build(self.path("d"), log=lambda *_: None)
         self.assertEqual(sum(summary["baseline"].values()), 0)
         from atalaya import grid
-        highs = 4 if grid.available() else 2          # con pandapower se suman 2 de consecuencias
-        self.assertEqual((summary["incident"]["high"], summary["incident"]["medium"]), (highs, 3))
+        highs = 7 if grid.available() else 5          # 2 de consecuencias con pandapower; 3 de detección
+        self.assertEqual((summary["incident"]["high"], summary["incident"]["medium"]), (highs, 4))
         for name in ("incident/report.html", "incident/results.json", "incident-model.json",
                      "baseline.pcap"):
             self.assertTrue(os.path.exists(self.path("d/" + name)), name)

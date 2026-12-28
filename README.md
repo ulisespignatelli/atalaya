@@ -20,7 +20,7 @@ Con un modelo común, cada motor nuevo se suma a los anteriores en vez de empeza
 
 > *¿Qué caminos hacia equipos de alta consecuencia física no están cubiertos por ninguna detección?*
 
-Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica y la etapa 3 prepara la contención y la recuperación.
+Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica, la etapa 3 prepara la contención y la recuperación y la etapa 4 detecta con reglas escritas como código.
 
 ## Inicio rápido
 
@@ -51,7 +51,7 @@ python3 -m atalaya runbook --outside -o runbook.md                # runbook para
 
 El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pip install "atalaya[consequence]"` (instala `pandapower`). `run` sale con código 1 si hay hallazgos de severidad alta (configurable con `--fail-on`).
 
-## Qué hace hoy (etapas 1 a 3)
+## Qué hace hoy (etapas 1 a 4)
 
 | Pieza | Detalle |
 |---|---|
@@ -61,6 +61,7 @@ El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pi
 | **Motor `drift`** | Equipos observados que no están en el inventario, flujos observados que no están declarados, flujos declarados que nunca aparecen |
 | **Motor `consequence`** | Simula la pérdida de control de cada equipo sobre la red eléctrica y calcula MW sin servicio, sobrecargas y tensiones fuera de rango. Además, desde cada equipo expuesto (IT o terceros, fuera de inventario, IP pública, sin zona) calcula todo lo que alcanza y simula tomarlo a la vez. Ver abajo |
 | **Motor `isolation`** | Simula aislar IT y terceros, cada zona o un equipo sospechoso, y dice qué funciones siguen, quedan degradadas (operación manual) o se pierden. Calcula el orden de recuperación, la ruta crítica y si se llega al RTO de cada función. Ver abajo |
+| **Motor `detection`** | Aplica reglas de detección escritas como datos (JSON) a las capturas y agrupa las alertas por regla y origen. Viene con 7 reglas y sus pruebas. Ver abajo |
 | **Runbook** | `atalaya runbook` genera en Markdown qué cortar, qué pasa con cada función, operación manual y orden de recuperación. Solo texto: no ejecuta nada |
 | **Informe** | HTML autocontenido con CSP estricta, mapa por zonas, tablas de consecuencias y de aislamiento, y hallazgos con su referencia a IEC 62443. Español o inglés |
 
@@ -111,6 +112,33 @@ La pregunta que plantea CISA CI Fortify: **¿la planta puede operar si hay que c
 
 Probado con los archivos reales de `der-ot-security` (coincide con su validador: mismos 3 flujos sin conducto) y de `ot-security-skills`.
 
+### Detección como código
+
+Las reglas son archivos `*.rule.json` (esquema `atalaya.rule/1`). Son solo datos: sin expresiones regulares, sin código y sin YAML, así que cargar una regla no puede ejecutar nada. Cada regla trae sus propias pruebas contra capturas, con al menos un caso que debe alertar y otro que no.
+
+```json
+{
+  "schema": "atalaya.rule/1",
+  "id": "modbus-write-from-unknown-host",
+  "title": "Escritura Modbus desde un equipo que no está en el inventario",
+  "severity": "high",
+  "match": {"event": "request", "protocol": "modbus", "state_changing": true, "src": {"unknown": true}},
+  "tests": [
+    {"name": "incidente", "capture": "captures/incident.pcap", "model": "captures/planta.json", "expect": {"alerts": 1}},
+    {"name": "tráfico normal", "capture": "captures/benign.pcap", "model": "captures/planta.json", "expect": {"alerts": 0}}
+  ]
+}
+```
+
+```bash
+python -m atalaya detect captura.pcap -m modelo.json     # aplica las reglas y guarda las alertas en el modelo
+python -m atalaya rules validate [carpeta]                # valida el formato
+python -m atalaya rules test [carpeta]                    # corre las pruebas de cada regla contra sus capturas
+python -m atalaya run -m modelo.json                      # el motor detection suma los hallazgos
+```
+
+Se pueden combinar condiciones de protocolo, función, puerto, origen y destino (por equipo, zona, CIDR, "desconocido" o "IP pública"), usar `any_of`, y sumar un umbral (`count` en `window_s` segundos, agrupado por origen, destino, función o puerto). La guía para escribir reglas está en [docs/REGLAS.md](docs/REGLAS.md).
+
 ## API y frontend
 
 Atalaya tiene una API de solo lectura (FastAPI, extra opcional) para que una interfaz web consuma el modelo y los resultados. El frontend vive en otro repositorio, [`atalaya-frontend`](https://github.com/ulisespignatelli/atalaya-frontend), y se levanta por separado.
@@ -150,7 +178,7 @@ Cada etapa se puede usar y publicar sola.
 - [x] **1. Modelo y entradas:** esquema, importadores, segmentación y deriva
 - [x] **2. Consecuencias:** simular la red eléctrica (`pandapower`) y ordenar ataques por daño físico
 - [x] **3. Aislamiento y recuperación:** qué sigue funcionando si aíslo una zona, con runbooks
-- [ ] **4. Reglas como código:** lenguaje de detección OT, con pruebas contra PCAPs
+- [x] **4. Reglas como código:** lenguaje de detección OT, con pruebas contra PCAPs
 - [ ] **5. Detección por proceso:** invariantes físicas aprendidas de series temporales
 - [ ] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
 - [ ] **7. Broker de acceso remoto** con filtrado por protocolo

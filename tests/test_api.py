@@ -36,9 +36,12 @@ class ApiTests(unittest.TestCase):
         plant = self.c.get("/api/plant").json()["plant"]
         self.assertEqual(len(plant["assets"]), len(self.model.assets))
         self.assertNotIn("process", plant)
+        self.assertNotIn("detections", plant)
         res = self.c.get("/api/results").json()
         self.assertEqual(res["summary"]["assets"], len(self.model.assets))
         self.assertIn("isolation", res["engines"])
+        self.assertEqual(res["engines"]["detection"]["extra"]["kind"], "detection")
+        self.assertEqual(len(res["engines"]["detection"]["findings"]), 4)
 
     def test_cabeceras_de_seguridad(self):
         r = self.c.get("/api/health")

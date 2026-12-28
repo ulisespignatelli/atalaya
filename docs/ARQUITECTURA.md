@@ -160,7 +160,7 @@ Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que u
 |---|---|
 | 2. Consecuencias (hecha) | `process`: red eléctrica y el vínculo entre activos y elementos físicos. Ver arriba |
 | 3. Aislamiento (hecha) | `functions`: dependencias, respaldo manual y tiempos de recuperación. Aislar es una operación sobre el modelo. Ver arriba |
-| 4. Reglas como código | Eventos observados como entrada de los motores de detección |
+| 4. Reglas como código (hecha) | `detections`: reglas aplicadas, alertas y capturas analizadas. Ver [REGLAS.md](REGLAS.md) |
 | 5. Detección por proceso | Series temporales asociadas a variables del proceso |
 | 6. Cobertura | Qué motores cubren qué activos y caminos |
 

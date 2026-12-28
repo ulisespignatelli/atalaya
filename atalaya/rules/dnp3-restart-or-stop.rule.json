@@ -1,0 +1,41 @@
+{
+  "schema": "atalaya.rule/1",
+  "id": "dnp3-restart-or-stop",
+  "title": "Reinicio o parada de aplicación DNP3",
+  "severity": "high",
+  "description": "Un Cold Restart, Warm Restart o Stop Application deja fuera de servicio el equipo de campo. No es una operación de rutina.",
+  "refs": [
+    "MITRE ATT&CK for ICS T0816 (Device Restart/Shutdown)"
+  ],
+  "tags": [
+    "dnp3",
+    "disponibilidad"
+  ],
+  "match": {
+    "protocol": "dnp3",
+    "function": [
+      "Cold Restart",
+      "Warm Restart",
+      "Stop Application"
+    ]
+  },
+  "tests": [
+    {
+      "name": "el SCADA manda un Cold Restart a la RTU",
+      "capture": "captures/dnp3-restart.pcap",
+      "expect": {
+        "alerts": 1,
+        "src": [
+          "10.10.1.20"
+        ]
+      }
+    },
+    {
+      "name": "operación normal: lecturas y Direct Operate",
+      "capture": "captures/benign.pcap",
+      "expect": {
+        "alerts": 0
+      }
+    }
+  ]
+}

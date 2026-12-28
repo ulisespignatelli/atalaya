@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atalaya"
-version = "0.3.0"
+version = "0.4.0"
 description = "Un modelo de planta único para seguridad OT: importa evidencia, valida la segmentación, detecta deriva y calcula consecuencias sobre la red eléctrica y planifica aislamiento y recuperación. El núcleo no tiene dependencias."
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,3 +21,6 @@ atalaya = "atalaya.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["atalaya*"]
+
+[tool.setuptools.package-data]
+atalaya = ["rules/*.rule.json", "rules/captures/*.pcap", "rules/captures/*.json"]
