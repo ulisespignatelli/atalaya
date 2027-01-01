@@ -71,6 +71,7 @@ def create_app(model, origins=DEFAULT_ORIGINS, hosts=DEFAULT_HOSTS, docs=False):
     payload = results_payload(model, results)
     plant = model.to_dict()
     plant.pop("process", None)  # la red eléctrica completa ya viaja resumida en los resultados
+    plant.pop("physical", None)  # idem: los episodios viajan como hallazgos
     plant.pop("detections", None)  # las alertas viajan agrupadas como hallazgos en /api/results
     problems = list(model.validate())
 

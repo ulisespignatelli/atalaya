@@ -146,6 +146,11 @@ class Model:
                 self.detections = normalize(d.get("detections"))
             except DetectionError as exc:
                 raise ModelError(str(exc)) from exc
+            from .process.store import PhysicsError, normalize as normalize_physical
+            try:
+                self.physical = normalize_physical(d.get("physical"))
+            except PhysicsError as exc:
+                raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
         except (KeyError, TypeError, AttributeError) as exc:
@@ -369,7 +374,8 @@ class Model:
                 "flows": sorted(self.flows.values(), key=lambda f: f["id"]),
                 "process": self.process,
                 "functions": [self.functions[k] for k in sorted(self.functions)],
-                **({"detections": self.detections} if self.detections["rules"] else {})}
+                **({"detections": self.detections} if self.detections["rules"] else {}),
+                **({"physical": self.physical} if self.physical["invariants"] else {})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

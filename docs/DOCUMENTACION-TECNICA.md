@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.4.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
+Versión 0.5.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -35,11 +35,13 @@ Principios que se aplican en todas las etapas:
 | `atalaya/engines/` | `segmentation`, `drift`, `consequence`, `isolation`, `detection` y el registro de motores (`@register`) |
 | `atalaya/detect/` | **Etapa 4**: eventos, reglas, ejecución, almacenamiento y pruebas |
 | `atalaya/rules/` | **Etapa 4**: 7 reglas incluidas y sus capturas de prueba |
+| `atalaya/process/` | **Etapa 5**: series CSV, invariantes físicas, evaluación, aprendizaje, almacenamiento y datos sintéticos |
+| `atalaya/invariants/` | **Etapa 5**: invariantes de la demo (alimentador ficticio) |
 | `atalaya/runbook.py` | Runbook de contención en Markdown |
 | `atalaya/render.py` | Informe HTML autocontenido (ES/EN) |
 | `atalaya/api.py` | API FastAPI de solo lectura |
-| `atalaya/cli.py` | Comandos: `import`, `run`, `demo`, `runbook`, `serve`, `detect`, `rules` |
-| `tests/` | 144 tests, fuzzing y pruebas de endurecimiento |
+| `atalaya/cli.py` | Comandos: `import`, `run`, `demo`, `runbook`, `serve`, `detect`, `rules`, `physics` |
+| `tests/` | 175 tests, fuzzing y pruebas de endurecimiento |
 | `tools/make_rule_fixtures.py` | Genera de forma determinista las capturas de las reglas |
 
 ## 3. Etapas 1 a 3 (resumen funcional)
@@ -152,6 +154,20 @@ Guía completa en [REGLAS.md](REGLAS.md). Elegí JSON y no YAML para mantener ce
 
 `tests/test_detection.py` (35 tests): reglas incluidas, validación (claves desconocidas, tipos, funciones inexistentes), rutas, semántica de motor (umbral, supresión, topes), almacenamiento y motor, y CLI. `tests/fuzz.py` suma una sección que muta archivos de reglas y capturas corruptas. Resultado final: 144 tests OK, `bandit` sin hallazgos, fuzzing sin problemas, 16 de 16 pruebas de reglas.
 
+## 4b. Etapa 5: detección por proceso físico
+
+Detalle de uso en [PROCESO-FISICO.md](PROCESO-FISICO.md). Resumen del código:
+
+- **`process/series.py`**: `load_series` lee un CSV con topes (512 MB, 2.000.000 filas, 500 columnas, 40 millones de celdas), tiempo numérico, ISO o `strptime`, celdas no numéricas como "sin dato" y errores claros (`SeriesError`). Solo guarda las columnas pedidas.
+- **`process/invariants.py`**: lenguaje de seis tipos (`range`, `rate`, `flatline`, `relation`, `implies`, `balance`). Validación estricta con sugerencias "¿quisiste decir?". Cada invariante compila un verificador `f(i) -> desvío` sin evaluar texto.
+- **`process/run.py`**: `run_invariants` evalúa y agrupa las muestras que violan en episodios (`merge_s`, `min_samples`), con topes (200 por invariante, 5.000 en total). Si hay columna de etiqueta calcula ataques detectados, demora, episodios sin ataque, precisión y cobertura.
+- **`process/learn.py`**: propone rango, velocidad, "no congelada" y relaciones lineales desde datos normales; valida lo que genera con su propio parser.
+- **`process/store.py`**: valida el bloque `physical` del modelo al cargarlo.
+- **`process/synth.py`**: alimentador ficticio con 5 ataques etiquetados para la demo y los tests.
+- **`engines/physics.py`**: un hallazgo por invariante violada, ligado al equipo, con `extra` (`kind: "physics"`) para informe, API y frontend.
+
+Resultado en la demo: 5 de 5 ataques detectados con las invariantes escritas a mano, 0 episodios sin ataque, demora media 58 s. Verificación: 175 tests, `bandit` limpio y fuzzing limpio; el fuzzing halló un `TypeError` con un operador de tipo inválido, corregido y cubierto por un test.
+
 ## 5. Cómo extender
 
 - **Regla nueva**: crear `x.rule.json` con una prueba positiva y una negativa, luego `rules validate` y `rules test`.
@@ -160,8 +176,8 @@ Guía completa en [REGLAS.md](REGLAS.md). Elegí JSON y no YAML para mantener ce
 
 ## 6. Límites
 
-Solo análisis pasivo sobre archivos. El flujo de potencia es estacionario. El alcance desde un equipo expuesto asume movimiento lateral sin fricción. Las reglas de la etapa 4 miran protocolo y función, no el contenido del proceso (eso es la etapa 5). No hay autenticación en la API: no se expone fuera del equipo sin un proxy con control de acceso.
+Solo análisis pasivo sobre archivos. El flujo de potencia es estacionario. El alcance desde un equipo expuesto asume movimiento lateral sin fricción. Las reglas de la etapa 4 miran protocolo y función; el contenido del proceso lo mira la etapa 5, que todavía no se probó con datasets reales (HAI, BATADAL). No hay autenticación en la API: no se expone fuera del equipo sin un proxy con control de acceso.
 
 ## 7. Hoja de ruta
 
-Hechas: 1 a 4. Siguen: 5 detección por proceso (invariantes físicas), 6 cobertura, 7 broker de acceso remoto, 8 incidentes, 9 índice de riesgo e informes, 10 plataforma (base de datos, usuarios, roles, administración).
+Hechas: 1 a 5. Siguen: 6 cobertura, 7 broker de acceso remoto, 8 incidentes, 9 índice de riesgo e informes, 10 plataforma (base de datos, usuarios, roles, administración).

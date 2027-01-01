@@ -26,7 +26,7 @@ python3 -m atalaya run -o out/ --lang en
 
 Python 3.9+, zero dependencies in the core (`pip install "atalaya[consequence]"` adds `pandapower` for the consequence engine). Read-only: it analyzes evidence you already have and never sends traffic.
 
-## Stages 1 to 4 (today)
+## Stages 1 to 5 (today)
 
 Plant model (zones, assets, conduits, flows, with provenance) · importers (architecture JSON, CSV assets and firewall rules, OTScope JSON, PCAP/PCAPNG) · `segmentation` engine (missing conduits, IT-to-plant Purdue jumps, public IPs, unzoned assets) · `drift` engine (unknown assets, undeclared flows, silent rules) · `consequence` engine (opens the grid elements each device operates, solves the power flow with `pandapower`, and reports MW unserved, overloads and voltage violations, per device and from every exposed entry point) · self-contained HTML report.
 
@@ -40,9 +40,11 @@ Atalaya never opens pandapower files (their JSON format can instantiate arbitrar
 
 `detection` engine (detection as code: rules are plain JSON data, no regex, no code, no YAML; each rule ships tests against PCAPs with at least one positive and one negative case; thresholds, selectors by asset, zone, CIDR, unknown or public IP; 7 built-in rules) · `atalaya detect capture.pcap -m model.json` · `atalaya rules validate|test`. See [docs/REGLAS.md](docs/REGLAS.md) (Spanish).
 
+`physics` engine (physical-process detection: invariants as plain JSON data over CSV time series: range, rate of change, frozen sensor, relation between signals, implication, balance; `atalaya physics learn` proposes invariants from normal data for you to review; `atalaya physics detect --label` measures attacks detected and time to detect). The demo feeder has 5 injected attacks, all detected with 0 false episodes. See [docs/PROCESO-FISICO.md](docs/PROCESO-FISICO.md) (Spanish).
+
 Security: every file is untrusted input. JSON, types, ports and sizes are validated, nothing is deserialized with code, runbook text is escaped, and the code is checked with `bandit` and fuzzing in CI.
 
-Roadmap: process-aware detection, coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
+Roadmap: coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
 
 ## License
 

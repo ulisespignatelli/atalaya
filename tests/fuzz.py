@@ -125,6 +125,36 @@ for n in range(N):
     except EXPECTED as e: pass
     except Exception as e: note("pcap-vs-reglas", e)
 
+    # 5) invariantes físicas corruptas y series CSV corruptas
+    from atalaya.process import load_invariants, run_invariants, learn_invariants, synth
+    inv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "atalaya", "invariants", "feeder.inv.json")
+    if n == 0:
+        inv_obj = json.load(open(inv_path, encoding="utf-8"))
+        good_csv = os.path.join(tmp, "good.csv")
+        cols, rows = synth.generate(1, 0.05, True)
+        with open(good_csv, "w", encoding="utf-8") as fh:
+            fh.write(",".join(cols) + "\n" + "\n".join(",".join(map(str, r)) for r in rows) + "\n")
+        good_inv = load_invariants(inv_path)
+    pi = os.path.join(tmp, "f.inv.json")
+    open(pi, "wb").write(mutate_json(inv_obj) if n % 2 else json.dumps(typed_swap(inv_obj)).encode())
+    try:
+        run_invariants(load_invariants(pi), [good_csv], time_col="time_s", label_col="attack")
+    except EXPECTED as e: pass
+    except Exception as e: note("invariante", e)
+    raw = bytearray(open(good_csv, "rb").read())
+    for _ in range(random.randint(1, 30)):
+        raw[random.randrange(len(raw))] = random.randrange(256)
+    if random.random() < .3: raw = raw[:random.randrange(len(raw))]
+    pc = os.path.join(tmp, "bad.csv"); open(pc, "wb").write(bytes(raw))
+    try:
+        run_invariants(good_inv, [pc], time_col=random.choice(["time_s", None, "nada"]), label_col=random.choice(["attack", None]))
+    except EXPECTED as e: pass
+    except Exception as e: note("serie-csv", e)
+    try:
+        learn_invariants(pc, time_col="time_s", exclude=("attack",), margin=random.choice([0, 0.1, 5, 9]))
+    except EXPECTED as e: pass
+    except Exception as e: note("aprender-csv", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)

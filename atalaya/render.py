@@ -39,6 +39,10 @@ T = {
         "det": "Detección en la red", "det_hint": "Reglas de detección aplicadas a las capturas, con su cantidad de alertas. Cada regla trae sus propias pruebas.",
         "det_rule": "Regla", "det_sev": "Severidad", "det_alerts": "Alertas", "det_events": "Eventos", "det_hosts": "Orígenes",
         "det_info": "eventos analizados en",
+        "phy": "Proceso físico", "phy_hint": "Invariantes físicas evaluadas sobre series de tiempo. Un episodio es un tramo seguido en que la señal viola la invariante.",
+        "phy_inv": "Invariante", "phy_eps": "Episodios", "phy_samples": "Muestras", "phy_peak": "Desvío máx.",
+        "phy_info": "filas analizadas en", "phy_eval": "Medición con etiquetas", "phy_det": "ataques detectados",
+        "phy_ttd": "tiempo medio hasta detectar", "phy_false": "episodios sin ataque",
     },
     "en": {
         "title": "Atalaya: plant report", "model": "Model", "zones": "Zones",
@@ -71,6 +75,10 @@ T = {
         "det": "Network detection", "det_hint": "Detection rules applied to the captures, with their alert counts. Each rule ships its own tests.",
         "det_rule": "Rule", "det_sev": "Severity", "det_alerts": "Alerts", "det_events": "Events", "det_hosts": "Sources",
         "det_info": "events analysed in",
+        "phy": "Physical process", "phy_hint": "Physical invariants evaluated over time series. An episode is a stretch in which a signal keeps violating an invariant.",
+        "phy_inv": "Invariant", "phy_eps": "Episodes", "phy_samples": "Samples", "phy_peak": "Max deviation",
+        "phy_info": "rows analysed in", "phy_eval": "Measured with labels", "phy_det": "attacks detected",
+        "phy_ttd": "mean time to detect", "phy_false": "episodes without attack",
     },
 }
 
@@ -230,6 +238,30 @@ def _isolation(payload, t):
     return out
 
 
+def _physics(payload, t):
+    """Tabla de invariantes físicas con sus episodios (solo si hay invariantes evaluadas)."""
+    e = html.escape
+    extra = (payload["engines"].get("physics") or {}).get("extra")
+    if not extra or not extra.get("invariants"):
+        return ""
+    rows = "".join(
+        f"<tr><td><b>{e(r['title'])}</b><br><span class=\"muted\">{e(r['id'])} · {e(r['type'])}</span></td>"
+        f"<td>{e(t['sev'][r['severity']])}</td><td class=\"num\">{r['episodes']}</td>"
+        f"<td class=\"num\">{r['samples']}</td><td class=\"num\">{r['peak']:.4g}</td></tr>"
+        for r in sorted(extra["invariants"], key=lambda r: (-r["episodes"], r["id"])))
+    ev = extra.get("evaluation")
+    evtxt = ""
+    if ev:
+        ttd = f"{ev['mean_ttd_s']:.1f} s" if ev.get("mean_ttd_s") is not None else "—"
+        evtxt = (f"<p><b>{e(t['phy_eval'])}:</b> {ev['detected']}/{ev['attacks']} {e(t['phy_det'])}; "
+                 f"{e(t['phy_ttd'])} {e(ttd)}; {ev['false_episodes']} {e(t['phy_false'])}.</p>")
+    files = ", ".join(extra.get("files", []))
+    return (f"<h2>{e(t['phy'])}</h2><p class=\"muted\">{e(t['phy_hint'])} "
+            f"{extra.get('rows', 0)} {e(t['phy_info'])} {e(files)}.</p>{evtxt}"
+            f"<table><tr><th>{e(t['phy_inv'])}</th><th>{e(t['det_sev'])}</th><th>{e(t['phy_eps'])}</th>"
+            f"<th>{e(t['phy_samples'])}</th><th>{e(t['phy_peak'])}</th></tr>{rows}</table>")
+
+
 def _detection(payload, t):
     """Tabla de reglas de detección con sus alertas (solo si hay reglas aplicadas)."""
     e = html.escape
@@ -305,6 +337,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_consequences(payload, t)}
 {_isolation(payload, t)}
 {_detection(payload, t)}
+{_physics(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

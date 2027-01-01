@@ -5,6 +5,9 @@ import os
 from . import demo_traffic as traffic
 from .detect import load_rules, run_rules
 from .detect.store import normalize
+from .process import load_invariants, run_invariants
+from .process import synth
+from .process.store import normalize as normalize_physical
 from .engines import run_engines
 from .grid import available as pandapower_available
 from .importers import import_architecture, import_capture, import_functions, import_process
@@ -137,6 +140,13 @@ def build(out_dir, lang="es", log=print):
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
             "(pip install \"atalaya[consequence]\").")
     rules = load_rules(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules"))
+    invariants = load_invariants(os.path.join(os.path.dirname(os.path.abspath(__file__)), "invariants",
+                                              "feeder.inv.json"))
+    pdir = os.path.join(out_dir, "process")
+    os.makedirs(pdir, exist_ok=True)
+    series = {"baseline": os.path.join(pdir, "feeder-normal.csv"), "incident": os.path.join(pdir, "feeder-attack.csv")}
+    synth.write_csv(series["baseline"], seed=3, hours=6, attacks=False)
+    synth.write_csv(series["incident"], seed=2, hours=6, attacks=True)
     summary = {}
     for name, cap in (("baseline", traffic.baseline()), ("incident", traffic.incident())):
         pcap = os.path.join(out_dir, f"{name}.pcap")
@@ -150,6 +160,8 @@ def build(out_dir, lang="es", log=print):
         model.assign_zones()
         model.infer_levels()
         model.detections = normalize(run_rules(rules, [pcap], model))
+        model.physical = normalize_physical(run_invariants(invariants, [series[name]], time_col="time_s",
+                                                           label_col="attack"))
         results = run_engines(model)
         sub = os.path.join(out_dir, name)
         model.save(os.path.join(out_dir, f"{name}-model.json"))

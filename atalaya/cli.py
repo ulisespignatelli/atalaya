@@ -123,6 +123,65 @@ def cmd_rules(args):
     return 1 if bad else 0
 
 
+def _series_opts(args):
+    return {"time_col": args.time_col, "time_format": args.time_format, "step": args.step}
+
+
+def cmd_physics(args):
+    from .process import learn_invariants, load_invariants, run_invariants
+    from .process.store import normalize
+    try:
+        if args.action != "detect" and len(args.target) != 1:
+            print("error: este comando recibe un solo archivo", file=sys.stderr)
+            return 2
+        if args.action == "validate":
+            invs = load_invariants(args.target[0])
+            for i in invs:
+                print(f"  {i.severity.upper():6} {i.id} ({i.type}): {i.title}")
+            print(f"{len(invs)} invariante(s) válidas")
+            return 0
+        if args.action == "learn":
+            if not args.out:
+                print("error: indicá el archivo de salida con -o", file=sys.stderr)
+                return 2
+            doc = learn_invariants(args.target[0], asset=args.asset or "", margin=args.margin,
+                                   exclude=tuple(args.exclude or ()), **_series_opts(args))
+            with open(args.out, "w", encoding="utf-8") as f:
+                json.dump(doc, f, indent=2, ensure_ascii=False)
+            print(f"{len(doc['invariants'])} invariante(s) propuestas en {args.out}.")
+            print("Revisalas antes de usarlas: se aprendieron de datos que se suponen normales.")
+            return 0
+        if not args.invariants:
+            print("error: indicá las invariantes con -i", file=sys.stderr)
+            return 2
+        invs = load_invariants(args.invariants)
+        paths = args.target
+        result = run_invariants(invs, paths, label_col=args.label, **_series_opts(args))
+    except ValueError as exc:  # ModelError también es ValueError
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"error: {exc.strerror or exc}", file=sys.stderr)
+        return 2
+    model = _load(args.model, create=True)
+    model.physical = normalize(result)
+    model.save(args.model)
+    by = {}
+    for a in result["alerts"]:
+        by.setdefault(a["invariant"], []).append(a)
+    print(f"{len(invs)} invariante(s) sobre {result['rows']} fila(s) de {len(paths)} archivo(s)")
+    for i in invs:
+        al = by.get(i.id, [])
+        print(f"  {i.severity.upper():6} {i.id}: {len(al)} episodio(s)")
+    ev = result["evaluation"]
+    if ev:
+        ttd = f"{ev['mean_ttd_s']:.1f} s" if ev["mean_ttd_s"] is not None else "—"
+        print(f"Con etiquetas: {ev['detected']} de {ev['attacks']} ataque(s) detectados, tiempo medio hasta detectar {ttd}, "
+              f"{ev['false_episodes']} episodio(s) sin ataque.")
+    print(f"Guardado en {args.model}. Corré 'atalaya run' para verlo como hallazgos.")
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -214,6 +273,21 @@ def main(argv=None):
     ru.add_argument("action", choices=["validate", "test"])
     ru.add_argument("dir", nargs="?", help="carpeta con *.rule.json (por defecto, las reglas incluidas)")
     ru.set_defaults(func=cmd_rules)
+
+    ph = sub.add_parser("physics", help="invariantes físicas sobre series de tiempo (validate, learn, detect)")
+    ph.add_argument("action", choices=["validate", "learn", "detect"])
+    ph.add_argument("target", nargs="+", help="validate: archivo de invariantes; learn: CSV normal; detect: CSV(s)")
+    ph.add_argument("-m", "--model", default=DEFAULT_MODEL)
+    ph.add_argument("-i", "--invariants", help="archivo de invariantes (detect)")
+    ph.add_argument("-o", "--out", help="archivo de salida (learn)")
+    ph.add_argument("--time-col", help="columna de tiempo (número o fecha ISO); sin ella se usa --step")
+    ph.add_argument("--time-format", help="formato strptime si la fecha no es ISO, por ejemplo '%%d/%%m/%%y %%H'")
+    ph.add_argument("--step", type=float, default=1.0, help="segundos entre filas si no hay columna de tiempo")
+    ph.add_argument("--label", help="columna de etiqueta (distinto de 0 = ataque) para medir la detección")
+    ph.add_argument("--margin", type=float, default=0.1, help="margen sobre lo visto al aprender (0.1 = 10%%)")
+    ph.add_argument("--asset", help="equipo al que se atribuyen las invariantes aprendidas")
+    ph.add_argument("--exclude", nargs="*", help="columnas a ignorar al aprender (por ejemplo la etiqueta)")
+    ph.set_defaults(func=cmd_physics)
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")
