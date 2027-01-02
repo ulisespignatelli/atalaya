@@ -155,6 +155,17 @@ for n in range(N):
     except EXPECTED as e: pass
     except Exception as e: note("aprender-csv", e)
 
+    # 6) modelo completo (con detecciones, proceso físico y alcance de reglas) corrompido: cobertura y motores
+    if n == 0:
+        full_model = json.load(open(os.path.join(d, "incident-model.json"), encoding="utf-8"))
+    if n % 4 == 0:  # los motores completos (con consecuencias) son lentos: una de cada cuatro
+        p = os.path.join(tmp, "full.json")
+        open(p, "wb").write(mutate_json(full_model) if n % 8 else json.dumps(typed_swap(full_model)).encode())
+        try:
+            m = Model.load(p); run_engines(m)
+        except EXPECTED as e: pass
+        except Exception as e: note("modelo-completo", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)

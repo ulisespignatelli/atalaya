@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.5.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
+Versión 0.6.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -37,11 +37,12 @@ Principios que se aplican en todas las etapas:
 | `atalaya/rules/` | **Etapa 4**: 7 reglas incluidas y sus capturas de prueba |
 | `atalaya/process/` | **Etapa 5**: series CSV, invariantes físicas, evaluación, aprendizaje, almacenamiento y datos sintéticos |
 | `atalaya/invariants/` | **Etapa 5**: invariantes de la demo (alimentador ficticio) |
+| `atalaya/coverage/` | **Etapa 6**: catálogo de técnicas, análisis de cobertura y sugerencias |
 | `atalaya/runbook.py` | Runbook de contención en Markdown |
 | `atalaya/render.py` | Informe HTML autocontenido (ES/EN) |
 | `atalaya/api.py` | API FastAPI de solo lectura |
-| `atalaya/cli.py` | Comandos: `import`, `run`, `demo`, `runbook`, `serve`, `detect`, `rules`, `physics` |
-| `tests/` | 175 tests, fuzzing y pruebas de endurecimiento |
+| `atalaya/cli.py` | Comandos: `import`, `run`, `demo`, `runbook`, `serve`, `detect`, `rules`, `physics`, `coverage` |
+| `tests/` | 197 tests, fuzzing y pruebas de endurecimiento |
 | `tools/make_rule_fixtures.py` | Genera de forma determinista las capturas de las reglas |
 
 ## 3. Etapas 1 a 3 (resumen funcional)
@@ -168,6 +169,18 @@ Detalle de uso en [PROCESO-FISICO.md](PROCESO-FISICO.md). Resumen del código:
 
 Resultado en la demo: 5 de 5 ataques detectados con las invariantes escritas a mano, 0 episodios sin ataque, demora media 58 s. Verificación: 175 tests, `bandit` limpio y fuzzing limpio; el fuzzing halló un `TypeError` con un operador de tipo inválido, corregido y cubierto por un test.
 
+## 4c. Etapa 6: cobertura de detección
+
+Detalle en [COBERTURA.md](COBERTURA.md). Resumen del código:
+
+- **`coverage/catalog.py`**: 9 técnicas de MITRE ATT&CK for ICS con peso, tipos de equipo a los que aplican y vía de detección. `kind_of` clasifica el tipo declarado de un equipo; `techniques_in` saca los IDs `T0xxx` de las `refs` de un detector.
+- **`coverage/analyze.py`**: `analyze(model, consequence_extra)`. Para cada equipo evaluable calcula técnicas esperadas, cubiertas (por qué detector), sin verificar (regla aplicable pero sin tráfico observado del equipo) y huecos. Una regla cubre un equipo si alguna rama de su alcance (`Rule.scope()`: evento, protocolos y selector de destino) podría dispararse con los flujos conocidos del equipo; para técnicas de perímetro (`T0883`) vale también el tráfico saliente. Las invariantes físicas cubren el equipo que informa la señal. La prioridad combina daño posible (MW simulados, o vínculos del proceso, o un peso por tipo), peso de los huecos y exposición desde un punto de entrada no confiable (reutiliza el alcance del motor de consecuencias).
+- **`coverage/suggest.py`**: texto y esqueleto de regla por hueco. Los esqueletos se validan con `parse_rule`; las técnicas de vía física devuelven solo texto (se necesitan datos para aprender invariantes).
+- **`engines/coverage.py`**: declara `needs = ("consequence",)`; `run_engines` ejecuta primero la dependencia y se la pasa como `prior`, sin recalcular las simulaciones. Genera hallazgos `low` solo para huecos de prioridad alta; el ranking completo viaja en `extra`.
+- **Cambios en etapas anteriores**: `Rule.meta()` ahora incluye `scope`; el importador de arquitectura normaliza los nombres de protocolo como las capturas (`IEC 104` pasa a `iec104`; antes los flujos declarados no coincidían con las reglas); el motor de registro resuelve dependencias entre motores.
+
+Verificación: 197 tests, `bandit` limpio y fuzzing limpio. El fuzzing sobre modelos completos corruptos halló un `TypeError` en mi lectura del bloque de proceso y otro, anterior, en la validación de funciones de la etapa 3; ambos corregidos con test de regresión.
+
 ## 5. Cómo extender
 
 - **Regla nueva**: crear `x.rule.json` con una prueba positiva y una negativa, luego `rules validate` y `rules test`.
@@ -180,4 +193,4 @@ Solo análisis pasivo sobre archivos. El flujo de potencia es estacionario. El a
 
 ## 7. Hoja de ruta
 
-Hechas: 1 a 5. Siguen: 6 cobertura, 7 broker de acceso remoto, 8 incidentes, 9 índice de riesgo e informes, 10 plataforma (base de datos, usuarios, roles, administración).
+Hechas: 1 a 6. Siguen: 7 broker de acceso remoto, 8 incidentes, 9 índice de riesgo e informes, 10 plataforma (base de datos, usuarios, roles, administración).

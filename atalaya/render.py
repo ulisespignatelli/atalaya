@@ -39,6 +39,9 @@ T = {
         "det": "Detección en la red", "det_hint": "Reglas de detección aplicadas a las capturas, con su cantidad de alertas. Cada regla trae sus propias pruebas.",
         "det_rule": "Regla", "det_sev": "Severidad", "det_alerts": "Alertas", "det_events": "Eventos", "det_hosts": "Orígenes",
         "det_info": "eventos analizados en",
+        "cov": "Cobertura de detección", "cov_hint": "Qué técnicas de ataque tiene cada equipo sin ningún detector que las vigile, ordenado por prioridad (daño posible, huecos y exposición). Es una estimación: una regla cubre un equipo si podría dispararse con el tráfico que el modelo conoce de él.",
+        "cov_asset": "Equipo", "cov_pct": "Cobertura", "cov_prio": "Prioridad", "cov_mw": "MW en juego", "cov_gaps": "Sin detección para",
+        "cov_sum": "técnicas esperadas cubiertas", "cov_none": "sin huecos",
         "phy": "Proceso físico", "phy_hint": "Invariantes físicas evaluadas sobre series de tiempo. Un episodio es un tramo seguido en que la señal viola la invariante.",
         "phy_inv": "Invariante", "phy_eps": "Episodios", "phy_samples": "Muestras", "phy_peak": "Desvío máx.",
         "phy_info": "filas analizadas en", "phy_eval": "Medición con etiquetas", "phy_det": "ataques detectados",
@@ -75,6 +78,9 @@ T = {
         "det": "Network detection", "det_hint": "Detection rules applied to the captures, with their alert counts. Each rule ships its own tests.",
         "det_rule": "Rule", "det_sev": "Severity", "det_alerts": "Alerts", "det_events": "Events", "det_hosts": "Sources",
         "det_info": "events analysed in",
+        "cov": "Detection coverage", "cov_hint": "Which attack techniques each asset has with no detector watching for them, ranked by priority (possible damage, gaps and exposure). It is an estimate: a rule covers an asset if it could fire on the traffic the model knows about it.",
+        "cov_asset": "Asset", "cov_pct": "Coverage", "cov_prio": "Priority", "cov_mw": "MW at stake", "cov_gaps": "No detection for",
+        "cov_sum": "expected techniques covered", "cov_none": "no gaps",
         "phy": "Physical process", "phy_hint": "Physical invariants evaluated over time series. An episode is a stretch in which a signal keeps violating an invariant.",
         "phy_inv": "Invariant", "phy_eps": "Episodes", "phy_samples": "Samples", "phy_peak": "Max deviation",
         "phy_info": "rows analysed in", "phy_eval": "Measured with labels", "phy_det": "attacks detected",
@@ -238,6 +244,25 @@ def _isolation(payload, t):
     return out
 
 
+def _coverage(payload, t):
+    """Ranking de huecos de cobertura (solo si hay equipos evaluados)."""
+    e = html.escape
+    extra = (payload["engines"].get("coverage") or {}).get("extra")
+    if not extra or not extra.get("assets"):
+        return ""
+    s = extra["summary"]
+    rows = "".join(
+        f"<tr><td><b>{e(x['id'])}</b><br><span class=\"muted\">{e(x['type'])}</span></td>"
+        f"<td class=\"num\">{x['priority']:g}</td><td class=\"num\">{x['coverage_pct']:g} %</td>"
+        f"<td class=\"num\">{'—' if x.get('impact_mw') is None else format(x['impact_mw'], 'g')}</td>"
+        f"<td>{e(', '.join(x['gaps']) or t['cov_none'])}</td></tr>"
+        for x in extra["assets"][:15])
+    return (f"<h2>{e(t['cov'])}</h2><p class=\"muted\">{e(t['cov_hint'])}</p>"
+            f"<p><b>{s['pct']:g} %</b> {e(t['cov_sum'])} ({s['covered']}/{s['expected']}).</p>"
+            f"<table><tr><th>{e(t['cov_asset'])}</th><th>{e(t['cov_prio'])}</th><th>{e(t['cov_pct'])}</th>"
+            f"<th>{e(t['cov_mw'])}</th><th>{e(t['cov_gaps'])}</th></tr>{rows}</table>")
+
+
 def _physics(payload, t):
     """Tabla de invariantes físicas con sus episodios (solo si hay invariantes evaluadas)."""
     e = html.escape
@@ -338,6 +363,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_isolation(payload, t)}
 {_detection(payload, t)}
 {_physics(payload, t)}
+{_coverage(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

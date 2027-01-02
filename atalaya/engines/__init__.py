@@ -33,6 +33,7 @@ class FindingList(list):
 class Engine:
     name = ""
     title = ""
+    needs = ()  # motores cuyo resultado necesita (se le pasa como `prior`)
 
     def run(self, model):
         raise NotImplementedError
@@ -53,12 +54,20 @@ def run_engines(model, names=None):
     unknown = [n for n in selected if n not in REGISTRY]
     if unknown:
         raise KeyError(f"motor desconocido: {', '.join(unknown)} (disponibles: {', '.join(REGISTRY)})")
-    out = {}
+    out, done = {}, {}
+
+    def execute(n):
+        if n not in done:
+            cls = REGISTRY[n]
+            prior = {d: execute(d) for d in getattr(cls, "needs", ())}
+            found = cls().run(model, prior) if prior else cls().run(model)
+            found.sort(key=lambda x: (SEVERITIES.index(x.severity), x.id))
+            done[n] = found
+        return done[n]
+
     for n in selected:
-        found = REGISTRY[n]().run(model)
-        found.sort(key=lambda x: (SEVERITIES.index(x.severity), x.id))
-        out[n] = found
+        out[n] = execute(n)
     return out
 
 
-from . import consequence, detection, drift, isolation, physics, segmentation  # noqa: E402,F401  (registran los motores)
+from . import consequence, coverage, detection, drift, isolation, physics, segmentation  # noqa: E402,F401  (registran los motores)

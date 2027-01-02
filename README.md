@@ -20,7 +20,7 @@ Con un modelo común, cada motor nuevo se suma a los anteriores en vez de empeza
 
 > *¿Qué caminos hacia equipos de alta consecuencia física no están cubiertos por ninguna detección?*
 
-Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica, la etapa 3 prepara la contención y la recuperación y la etapa 4 detecta con reglas escritas como código y la etapa 5 detecta por la física del proceso.
+Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica, la etapa 3 prepara la contención y la recuperación y la etapa 4 detecta con reglas escritas como código la etapa 5 detecta por la física del proceso y la etapa 6 mide qué daño posible no tiene detección.
 
 ## Inicio rápido
 
@@ -51,7 +51,7 @@ python3 -m atalaya runbook --outside -o runbook.md                # runbook para
 
 El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pip install "atalaya[consequence]"` (instala `pandapower`). `run` sale con código 1 si hay hallazgos de severidad alta (configurable con `--fail-on`).
 
-## Qué hace hoy (etapas 1 a 5)
+## Qué hace hoy (etapas 1 a 6)
 
 | Pieza | Detalle |
 |---|---|
@@ -63,6 +63,7 @@ El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pi
 | **Motor `isolation`** | Simula aislar IT y terceros, cada zona o un equipo sospechoso, y dice qué funciones siguen, quedan degradadas (operación manual) o se pierden. Calcula el orden de recuperación, la ruta crítica y si se llega al RTO de cada función. Ver abajo |
 | **Motor `detection`** | Aplica reglas de detección escritas como datos (JSON) a las capturas y agrupa las alertas por regla y origen. Viene con 7 reglas y sus pruebas. Ver abajo |
 | **Motor `physics`** | Evalúa invariantes físicas (rango, velocidad de cambio, sensor congelado, relación entre señales, implicación, balance) sobre series de tiempo en CSV, aprende propuestas desde datos normales y mide la detección contra etiquetas. Ver abajo |
+| **Motor `coverage`** | Cruza equipos, técnicas de ataque (MITRE ATT&CK for ICS), detectores (reglas de red e invariantes físicas), tráfico observado, daño posible y exposición. Dice dónde falta detección y por dónde conviene empezar. Ver abajo |
 | **Runbook** | `atalaya runbook` genera en Markdown qué cortar, qué pasa con cada función, operación manual y orden de recuperación. Solo texto: no ejecuta nada |
 | **Informe** | HTML autocontenido con CSP estricta, mapa por zonas, tablas de consecuencias y de aislamiento, y hallazgos con su referencia a IEC 62443. Español o inglés |
 
@@ -153,6 +154,17 @@ python -m atalaya run -m modelo.json                                            
 
 La demo trae un alimentador ficticio con 5 ataques inyectados (datos falsos en un medidor, sensor congelado, interruptor falso, subida lenta de temperatura y salto de corriente). Con las invariantes incluidas se detectan los 5, con 0 episodios sin ataque. Guía en [docs/PROCESO-FISICO.md](docs/PROCESO-FISICO.md).
 
+### Cobertura de detección
+
+Tener reglas no es lo mismo que estar cubierto. `atalaya coverage` responde: **¿qué daño posible no tiene ninguna detección que lo vigile?**
+
+```bash
+python -m atalaya coverage -m modelo.json --top 5           # ranking de equipos por prioridad
+python -m atalaya coverage -m modelo.json --write-rules sugeridas/   # esqueletos de reglas para los huecos
+```
+
+Para cada equipo evalúa las técnicas que le corresponden a su tipo, mira qué reglas o invariantes podrían dispararse con su tráfico o sus señales, y ordena los huecos por daño posible (MW sin servicio si se pierde su control), huecos pesados por técnica y exposición desde un punto de entrada no confiable. Los esqueletos que genera ya pasan `rules validate`, pero hay que agregarles pruebas contra capturas antes de usarlos. Es una **estimación**: una regla cubre un equipo si podría dispararse con el tráfico que el modelo conoce de él, no prueba que vaya a hacerlo en una intrusión real. Guía en [docs/COBERTURA.md](docs/COBERTURA.md).
+
 ## API y frontend
 
 Atalaya tiene una API de solo lectura (FastAPI, extra opcional) para que una interfaz web consuma el modelo y los resultados. El frontend vive en otro repositorio, [`atalaya-frontend`](https://github.com/ulisespignatelli/atalaya-frontend), y se levanta por separado.
@@ -194,7 +206,9 @@ Cada etapa se puede usar y publicar sola.
 - [x] **3. Aislamiento y recuperación:** qué sigue funcionando si aíslo una zona, con runbooks
 - [x] **4. Reglas como código:** lenguaje de detección OT, con pruebas contra PCAPs
 - [x] **5. Detección por proceso:** invariantes físicas aprendidas de series temporales
-- [ ] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
+- [x] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
+
+Hoja de ruta completa, incluyendo lo que falta después de la etapa 10: [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md).
 - [ ] **7. Broker de acceso remoto** con filtrado por protocolo
 
 ## Límites (dichos de entrada)

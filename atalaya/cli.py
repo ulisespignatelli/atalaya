@@ -1,6 +1,7 @@
 """Interfaz de línea de comandos: python -m atalaya ..."""
 import argparse
 import json
+import os
 import sys
 
 from . import __version__
@@ -182,6 +183,51 @@ def cmd_physics(args):
     return 0
 
 
+def cmd_coverage(args):
+    from .coverage import TECHNIQUES
+    from .engines import run_engines
+    model = _load(args.model)
+    found = run_engines(model, ["coverage"])["coverage"]
+    extra = getattr(found, "extra", None)
+    if not extra:
+        print("No hay equipos para evaluar: importá una arquitectura o una captura primero.")
+        return 0
+    s = extra["summary"]
+    print(f"Cobertura: {s['covered']} de {s['expected']} técnicas esperadas ({s['pct']} %) en {s['assets']} equipos, "
+          f"con {s['rules']} regla(s) y {s['invariants']} invariante(s).")
+    if extra["impact_source"] != "consequence":
+        print("Aviso: sin pandapower el impacto se estima sin simular la red eléctrica.")
+    if s["blind"]:
+        print("Sin tráfico observado (una regla de red no los ve): " + ", ".join(s["blind"]))
+    if s["untagged"]:
+        print("Detectores sin técnica ATT&CK en 'refs' (no cuentan para la cobertura): " + ", ".join(s["untagged"][:8]))
+    print(f"\n{'PRIORIDAD':>9}  {'COBERT.':>7}  {'MW':>5}  EQUIPO / HUECOS")
+    rows = extra["assets"][: args.top] if args.top else extra["assets"]
+    for x in rows:
+        mw = f"{x['impact_mw']:g}" if x["impact_mw"] is not None else "—"
+        gaps = ", ".join(x["gaps"]) or "sin huecos"
+        print(f"{x['priority']:>9}  {x['coverage_pct']:>6}%  {mw:>5}  {x['id']} ({x['type']}): {gaps}")
+    if args.write_rules:
+        os.makedirs(args.write_rules, exist_ok=True)
+        written = skipped = 0
+        for x in rows:
+            for sg in x["suggestions"]:
+                rule = sg["rule"]
+                if not rule:
+                    continue
+                path = os.path.join(args.write_rules, rule["id"] + ".rule.json")
+                try:
+                    with open(path, "x", encoding="utf-8") as f:
+                        json.dump(rule, f, indent=2, ensure_ascii=False)
+                        f.write("\n")
+                    written += 1
+                except FileExistsError:
+                    skipped += 1
+        print(f"\n{written} esqueleto(s) de regla escritos en {args.write_rules}" + (f" ({skipped} ya existían)" if skipped else "") + ".")
+        print("Son un punto de partida: agregales pruebas contra capturas antes de usarlos (atalaya rules test).")
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -288,6 +334,12 @@ def main(argv=None):
     ph.add_argument("--asset", help="equipo al que se atribuyen las invariantes aprendidas")
     ph.add_argument("--exclude", nargs="*", help="columnas a ignorar al aprender (por ejemplo la etiqueta)")
     ph.set_defaults(func=cmd_physics)
+
+    cv = sub.add_parser("coverage", help="qué daño posible no tiene detección que lo vigile")
+    cv.add_argument("-m", "--model", default=DEFAULT_MODEL)
+    cv.add_argument("--top", type=int, default=0, help="mostrar solo los N equipos de mayor prioridad")
+    cv.add_argument("--write-rules", metavar="DIR", help="escribir esqueletos de reglas para los huecos de los equipos mostrados")
+    cv.set_defaults(func=cmd_coverage)
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")

@@ -309,9 +309,27 @@ class Rule:
     def matches(self, ev, ctx):
         return any(c.matches(ev, ctx) for c in self.conds)
 
+    def scope(self):
+        """Dónde podría disparar la regla (evento, protocolos y destino). Lo usa el análisis de cobertura."""
+        out = []
+        for c in self.conds:
+            d = {"event": c.event, "protocols": sorted(c.protocols) if c.protocols else []}
+            s = c.dst
+            if s is not None:
+                sel = {"assets": s.assets, "not_assets": s.not_assets, "zones": s.zones, "not_zones": s.not_zones}
+                dst = {k: sorted(v) for k, v in sel.items() if v is not None}
+                if s.public is not None:
+                    dst["public"] = s.public
+                if s.unknown is not None:
+                    dst["unknown"] = s.unknown
+                d["dst"] = dst
+            out.append(d)
+        return out
+
     def meta(self):
         return {"id": self.id, "title": self.title, "severity": self.severity,
-                "description": self.description[:MAX_TEXT], "refs": list(self.refs), "tags": list(self.tags)}
+                "description": self.description[:MAX_TEXT], "refs": list(self.refs), "tags": list(self.tags),
+                "scope": self.scope()}
 
 
 def parse_rule(data, where="regla"):

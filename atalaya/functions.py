@@ -91,7 +91,7 @@ def load_records(raw_list):
     problems = []
     for raw in raw_list:
         problems += check_record(raw)
-    ids = [r.get("id") for r in raw_list if isinstance(r, dict)]
+    ids = [r.get("id") for r in raw_list if isinstance(r, dict) and isinstance(r.get("id"), str)]
     problems += [f"función duplicada: {i}" for i in sorted({i for i in ids if ids.count(i) > 1})]
     if problems:
         raise ModelError("funciones inválidas: " + "; ".join(problems[:5]))

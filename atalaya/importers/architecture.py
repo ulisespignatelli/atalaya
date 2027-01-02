@@ -6,6 +6,7 @@ zona para asignar activos por subred.
 import json
 import os
 
+from ..capture.protocols import canonical_protocol
 from ..model import ModelError, read_json
 
 
@@ -34,7 +35,7 @@ def import_architecture(path, model):
                 warnings.append(f"Flujo {fl.get('id')}: activo inexistente, se omite")
                 continue
             model.upsert_flow(src, dst, fl.get("port", 0), "tcp",
-                              protocol=str(fl.get("protocol", "")).lower(), declared=True,
+                              protocol=canonical_protocol(fl.get("protocol", "")), declared=True,
                               source=source, flow_id=fl.get("id"))
         model.check_shapes()
         return warnings

@@ -149,3 +149,17 @@ def inspect(proto, payload, from_client):
         return None
     fn = _INSPECTORS.get(proto)
     return fn(payload) if fn else None
+
+
+_ALIASES = (("ethernet/ip", "enip"), ("enip", "enip"), ("cip", "enip"), ("modbus", "modbus"), ("dnp3", "dnp3"),
+            ("s7", "s7comm"), ("104", "iec104"), ("opcua", "opcua"), ("opc", "opcua"), ("bacnet", "bacnet"))
+
+
+def canonical_protocol(name):
+    """Nombre de protocolo como lo usan las capturas ('IEC 104' -> 'iec104'); lo desconocido se devuelve en minúsculas."""
+    raw = str(name or "").strip().lower()
+    n = "".join(ch for ch in raw if ch.isalnum() or ch == "/")
+    for frag, proto in _ALIASES:
+        if frag in n:
+            return proto
+    return raw

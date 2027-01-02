@@ -227,7 +227,7 @@ class RunbookTests(TmpDirTest):
         m = _model(self)
         out = runbook.render_runbook(m, runbook.build_scenario(m, zones=["DMZ"]))
         self.assertIn("# Runbook de contención: Aislar zona DMZ", out)
-        self.assertIn("| `gateway>subestacion:2404` | `gateway` | `subestacion` | iec 104 | `C7` |", out)
+        self.assertIn("| `gateway>subestacion:2404` | `gateway` | `subestacion` | iec104 | `C7` |", out)
         self.assertIn("**Bombeo de agua**: Arranque y parada desde la botonera local", out)
         self.assertIn("No ejecuta ningún cambio", out)
         self.assertLess(out.index("Telecontrol de la subestación | 25"), out.index("Dosificación | 20"))

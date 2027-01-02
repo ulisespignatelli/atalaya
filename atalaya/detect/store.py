@@ -32,6 +32,35 @@ def _strs(v, what, maxn=50):
     return [_s(x, what) for x in v]
 
 
+def _scope(v):
+    """Alcance de una regla (para la cobertura). Una regla vieja sin alcance queda como lista vacía."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or len(v) > 20:
+        raise DetectionError("detecciones mal formadas: 'scope' debe ser una lista corta")
+    out = []
+    for b in v:
+        if not isinstance(b, dict) or b.get("event") not in ("request", "connect"):
+            raise DetectionError("detecciones mal formadas: 'scope' inválido")
+        item = {"event": b["event"], "protocols": [_s(x, "scope.protocols", 20) for x in _strs(b.get("protocols", []), "scope.protocols", 20)]}
+        dst = b.get("dst")
+        if dst is not None:
+            if not isinstance(dst, dict):
+                raise DetectionError("detecciones mal formadas: 'scope.dst' inválido")
+            d = {}
+            for k in ("assets", "not_assets", "zones", "not_zones"):
+                if k in dst:
+                    d[k] = [_s(x, "scope.dst", 80) for x in _strs(dst[k], "scope.dst", 100)]
+            for k in ("public", "unknown"):
+                if k in dst:
+                    if not isinstance(dst[k], bool):
+                        raise DetectionError("detecciones mal formadas: 'scope.dst' inválido")
+                    d[k] = dst[k]
+            item["dst"] = d
+        out.append(item)
+    return out
+
+
 def empty():
     return {"rules": [], "alerts": [], "captures": [], "events": 0, "suppressed": {}}
 
@@ -53,7 +82,8 @@ def normalize(d):
             raise DetectionError("detecciones mal formadas: regla inválida")
         out["rules"].append({"id": _s(r.get("id"), "rule.id", 64, False), "title": _s(r.get("title"), "rule.title", 160),
                              "severity": r["severity"], "description": _s(r.get("description", ""), "rule.description"),
-                             "refs": _strs(r.get("refs", []), "rule.refs"), "tags": _strs(r.get("tags", []), "rule.tags")})
+                             "refs": _strs(r.get("refs", []), "rule.refs"), "tags": _strs(r.get("tags", []), "rule.tags"),
+                             "scope": _scope(r.get("scope"))})
     ids = {r["id"] for r in out["rules"]}
     for a in alerts:
         if not isinstance(a, dict) or a.get("severity") not in SEVERITIES:

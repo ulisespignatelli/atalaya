@@ -26,7 +26,7 @@ python3 -m atalaya run -o out/ --lang en
 
 Python 3.9+, zero dependencies in the core (`pip install "atalaya[consequence]"` adds `pandapower` for the consequence engine). Read-only: it analyzes evidence you already have and never sends traffic.
 
-## Stages 1 to 5 (today)
+## Stages 1 to 6 (today)
 
 Plant model (zones, assets, conduits, flows, with provenance) · importers (architecture JSON, CSV assets and firewall rules, OTScope JSON, PCAP/PCAPNG) · `segmentation` engine (missing conduits, IT-to-plant Purdue jumps, public IPs, unzoned assets) · `drift` engine (unknown assets, undeclared flows, silent rules) · `consequence` engine (opens the grid elements each device operates, solves the power flow with `pandapower`, and reports MW unserved, overloads and voltage violations, per device and from every exposed entry point) · self-contained HTML report.
 
@@ -42,9 +42,11 @@ Atalaya never opens pandapower files (their JSON format can instantiate arbitrar
 
 `physics` engine (physical-process detection: invariants as plain JSON data over CSV time series: range, rate of change, frozen sensor, relation between signals, implication, balance; `atalaya physics learn` proposes invariants from normal data for you to review; `atalaya physics detect --label` measures attacks detected and time to detect). The demo feeder has 5 injected attacks, all detected with 0 false episodes. See [docs/PROCESO-FISICO.md](docs/PROCESO-FISICO.md) (Spanish).
 
+`coverage` engine (which possible damage has no detection watching it: crosses assets, MITRE ATT&CK for ICS techniques, network rules and physical invariants, observed traffic, consequence and exposure; `atalaya coverage` ranks the gaps and `--write-rules` writes valid rule skeletons to close them; it is an estimate, not proof). See [docs/COBERTURA.md](docs/COBERTURA.md) (Spanish).
+
 Security: every file is untrusted input. JSON, types, ports and sizes are validated, nothing is deserialized with code, runbook text is escaped, and the code is checked with `bandit` and fuzzing in CI.
 
-Roadmap: coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
+Roadmap (stage 6 done): coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
 
 ## License
 
