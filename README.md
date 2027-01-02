@@ -20,7 +20,7 @@ Con un modelo común, cada motor nuevo se suma a los anteriores en vez de empeza
 
 > *¿Qué caminos hacia equipos de alta consecuencia física no están cubiertos por ninguna detección?*
 
-Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica, la etapa 3 prepara la contención y la recuperación y la etapa 4 detecta con reglas escritas como código la etapa 5 detecta por la física del proceso y la etapa 6 mide qué daño posible no tiene detección y la etapa 7 controla quién entra por acceso remoto.
+Esa es la meta del proyecto. La etapa 1 construyó los cimientos, la etapa 2 conecta la red de datos con la red eléctrica, la etapa 3 prepara la contención y la recuperación y la etapa 4 detecta con reglas escritas como código la etapa 5 detecta por la física del proceso y la etapa 6 mide qué daño posible no tiene detección la etapa 7 controla quién entra por acceso remoto y la etapa 7b mide, aprueba y registra las contenciones (en laboratorio).
 
 ## Inicio rápido
 
@@ -51,7 +51,7 @@ python3 -m atalaya runbook --outside -o runbook.md                # runbook para
 
 El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pip install "atalaya[consequence]"` (instala `pandapower`). `run` sale con código 1 si hay hallazgos de severidad alta (configurable con `--fail-on`).
 
-## Qué hace hoy (etapas 1 a 7)
+## Qué hace hoy (etapas 1 a 7b)
 
 | Pieza | Detalle |
 |---|---|
@@ -208,6 +208,7 @@ Cada etapa se puede usar y publicar sola.
 - [x] **5. Detección por proceso:** invariantes físicas aprendidas de series temporales
 - [x] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
 - [x] **7. Acceso remoto:** solicitudes, doble aprobación en equipos críticos, credenciales de un solo uso y auditoría encadenada (plano de control)
+- [x] **7b. Marco de acciones:** niveles de autonomía por zona, simulación del costo, aprobación, reversión y auditoría; solo en modo laboratorio
 
 Hoja de ruta completa, incluyendo lo que falta después de la etapa 10: [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md).
 

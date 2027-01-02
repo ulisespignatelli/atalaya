@@ -4,7 +4,6 @@ La línea base solo tiene accesos en regla. En el incidente aparece una sesión 
 mientras un equipo desconocido actuaba sobre el mismo PLC, una cuenta sin vencimiento y una sesión que
 nadie cerró. Todo pasa por las mismas funciones que usa el CLI, así que el registro de auditoría es real.
 """
-import hashlib
 import os
 
 from ..demo_traffic import BASE_TS as T0

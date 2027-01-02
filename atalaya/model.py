@@ -129,6 +129,11 @@ def _access_empty(ra):
     return is_empty(ra)
 
 
+def _actions_empty(ac):
+    from .actions.store import is_empty
+    return is_empty(ac)
+
+
 class Model:
     def __init__(self, data=None):
         d = data or {}
@@ -160,6 +165,11 @@ class Model:
             try:
                 self.remote_access = normalize_access(d.get("remote_access"))
             except AccessError as exc:
+                raise ModelError(str(exc)) from exc
+            from .actions.store import ActionError, normalize as normalize_actions
+            try:
+                self.actions = normalize_actions(d.get("actions"))
+            except ActionError as exc:
                 raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
@@ -386,7 +396,8 @@ class Model:
                 "functions": [self.functions[k] for k in sorted(self.functions)],
                 **({"detections": self.detections} if self.detections["rules"] else {}),
                 **({"physical": self.physical} if self.physical["invariants"] else {}),
-                **({} if _access_empty(self.remote_access) else {"remote_access": self.remote_access})}
+                **({} if _access_empty(self.remote_access) else {"remote_access": self.remote_access}),
+                **({} if _actions_empty(self.actions) else {"actions": self.actions})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

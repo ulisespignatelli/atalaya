@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.7.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
+Versión 0.8.0. Plataforma de seguridad OT defensiva: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Desde la etapa 7b tiene un marco de acciones, pero solo en modo laboratorio: registra el cambio y no toca ningún equipo. Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -193,6 +193,20 @@ Detalle en [ACCESO-REMOTO.md](ACCESO-REMOTO.md). Resumen del código:
 - **Cambios en etapas anteriores**: `coverage/analyze.py` importa el motor de consecuencias de forma diferida (`_cq()`), lo que resolvió un ciclo de importación; `/api/plant` excluye `remote_access`.
 
 Verificación: 240 tests, `bandit` limpio y fuzzing limpio. Al armar el frontend, la validación de respuestas encontró dos diferencias de formato con el backend (`denial` y `alert_severity`); se corrigieron y quedaron con test.
+
+## 4e. Etapa 7b: marco de acciones
+
+Detalle en [ACCIONES.md](ACCIONES.md). Resumen del código:
+
+- **`actions/store.py`**: `normalize` valida `model.actions` (política con niveles de autonomía por zona, personas, acciones, eventos). `mode` solo admite `lab`. Errores como `ActionError`, que el modelo convierte en `ModelError`.
+- **`actions/simulate.py`**: costo de una acción sobre las funciones (`functions.evaluate`) con un escenario de aislamiento o de un solo flujo cortado. Sin funciones el riesgo es `unknown`. `worse` compara dos simulaciones.
+- **`actions/manager.py`**: proponer, aprobar, rechazar, ejecutar, revertir, registrar a mano, interruptor general y vencimiento. Al ejecutar vuelve a simular. Reutiliza la auditoría encadenada del broker (`access/audit.py`) y `access.broker.revoke_checked` para `revoke_access`.
+- **`actions/analyze.py`**: revisa el historial contra la política y arma las sugerencias a partir de los hallazgos de `segmentation`. **`engines/actions.py`** declara `needs = ("segmentation",)`.
+- **`actions/demo.py`**: historial ficticio.
+- **Cambios en etapas anteriores**: `access.broker.revoke` se separó en la verificación del aprobador y `revoke_checked`; `/api/plant` excluye `actions`.
+- Importaciones diferidas de `runbook` en `actions/simulate.py` para evitar un ciclo (runbook importa los motores).
+
+Verificación: 288 tests, `bandit` limpio y fuzzing limpio (el fuzzer ahora también muta `remote_access` y `actions`). Al armar el frontend, el validador de respuestas volvió a encontrar diferencias de formato con el backend en la etapa 7 (corregidas); en la 7b no apareció ninguna.
 
 ## 5. Cómo extender
 

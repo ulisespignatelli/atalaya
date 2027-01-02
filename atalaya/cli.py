@@ -319,6 +319,79 @@ def cmd_access(args):
     return 0
 
 
+def cmd_actions(args):
+    import time
+    from . import actions
+    from .actions.analyze import analyze as actions_analyze
+    model = _load(args.model)
+    now, act = time.time(), args.action
+    save = True
+    if act == "import":
+        n = actions.import_config(model, read_json(args.config), now)
+        print(f"{n} persona(s) y la política de acciones cargadas desde {args.config}.")
+    elif act == "propose":
+        params = {"isolate": {"zones": args.zone or [], "assets": args.asset or [], "outside": args.outside},
+                  "block_flow": {"flow": args.flow or ""}, "revoke_access": {"request": args.request or ""}}[args.type]
+        a = actions.propose(model, args.by, args.type, params, args.reason, now)
+        sim = a["sim"]
+        cost = ("no se pudo medir (no hay funciones declaradas): se trata como riesgo alto" if not sim["measured"]
+                else f"{len(sim['lost'])} función(es) perdida(s), {len(sim['degraded'])} degradada(s)")
+        print(f"{a['id']}: {a['title']}. Riesgo {sim['risk']} ({cost}); {len(sim['cut_flows'])} flujo(s) afectado(s).")
+        print({"recommended": "Nivel recomendar: una persona la hace a mano y la registra con 'actions done'.",
+               "pending": f"Necesita {a['required']} aprobación(es) de personas distintas a quien la propuso.",
+               "executed": "Nivel automático y riesgo bajo: se ejecutó sola (modo laboratorio)."}.get(a["status"], a["status"]))
+    elif act == "approve":
+        a = actions.approve(model, args.id, args.by, now)
+        print(f"{a['id']}: {len(a['approvals'])} de {a['required']} aprobación(es)" + (". Aprobada: se puede ejecutar." if a["status"] == "approved" else "."))
+    elif act == "reject":
+        actions.reject(model, args.id, args.by, args.reason, now)
+        print(f"{args.id} rechazada.")
+    elif act == "execute":
+        a = actions.execute(model, args.id, args.by, now)
+        print(f"{a['id']} ejecutada en modo {a['executed']['mode']}: se registró el cambio ({len(a['executed']['change'])}) y no se tocó ningún equipo.")
+    elif act == "rollback":
+        actions.rollback(model, args.id, args.by, args.reason, now)
+        print(f"{args.id} revertida.")
+    elif act == "done":
+        actions.mark_done(model, args.id, args.by, args.note, now)
+        print(f"{args.id} registrada como hecha a mano.")
+    elif act in ("freeze", "thaw"):
+        (actions.freeze if act == "freeze" else actions.thaw)(model, args.by, args.reason, now)
+        print("Interruptor general activado: no se ejecuta nada." if act == "freeze" else "Interruptor general levantado.")
+    elif act == "sweep":
+        print(f"{actions.sweep(model, now)} acción(es) vencida(s).")
+    elif act == "verify":
+        save = False
+        from .access import audit
+        ev = model.actions["events"]
+        problems = audit.verify(ev)
+        print(f"{len(ev)} evento(s). Hash final: {audit.head(ev)}")
+        for _k, t in problems:
+            print(f"  PROBLEMA: {t}")
+        print("Registro íntegro." if not problems else f"{len(problems)} problema(s) en el registro.")
+        return 1 if problems else 0
+    else:  # list, suggest
+        save = False
+        prior = run_engines(model, ["segmentation"]) if act == "suggest" else None
+        problems, extra = actions_analyze(model, prior)
+        if act == "suggest":
+            print(f"{len(extra['suggestions'])} acción(es) sugerida(s) para cerrar hallazgos de segmentación (de menor a mayor costo):")
+            for g in extra["suggestions"]:
+                cost = "sin medir" if not g["measured"] else f"pierde {len(g['lost'])}, degrada {len(g['degraded'])}"
+                print(f"  bloquear {g['flow']}  riesgo {g['risk']} ({cost})  nivel {g['level']}  por {g['finding']}")
+        else:
+            s = extra["summary"]
+            print(f"{s['actions']} acción(es): {s['pending']} pendiente(s), {s['approved']} aprobada(s), {s['executed']} ejecutada(s), "
+                  f"{s['rolled_back']} revertida(s), {s['recommended']} recomendada(s), {s['rejected']} rechazada(s), {s['expired']} vencida(s).")
+            for r in extra["actions"][: args.top or 20]:
+                print(f"  {r['id']}  {r['status']:<12} riesgo {r['risk']:<7} nivel {r['level']:<9} {r['title']}  {len(r['approvals'])}/{r['required']} aprob.")
+            for p in problems:
+                print(f"  {p['severity'].upper():<6} {p['title']}")
+    if save:
+        model.save(args.model)
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -458,6 +531,32 @@ def main(argv=None):
     _acc("sweep", "vence lo que pasó de su ventana y marca la hora en el registro")
     _acc("verify", "comprueba que el registro de auditoría no fue alterado")
     _acc("list", "lista solicitudes y problemas", A("--top", type=int, default=0))
+
+    ak = sub.add_parser("actions", help="marco de acciones: proponer, aprobar, ejecutar (modo laboratorio) y revertir contenciones")
+    aks = ak.add_subparsers(dest="action", required=True)
+
+    def _act(name, help_, *opts):
+        q = aks.add_parser(name, help=help_)
+        q.add_argument("-m", "--model", default=DEFAULT_MODEL)
+        for o in opts:
+            q.add_argument(*o[0], **o[1])
+        q.set_defaults(func=cmd_actions)
+        return q
+    _act("import", "carga personas y política desde un archivo atalaya.actions/1", A("config"))
+    _act("propose", "propone una acción y mide su costo antes", A("--by", required=True), A("--type", required=True, choices=["isolate", "block_flow", "revoke_access"]),
+         A("--zone", action="append"), A("--asset", action="append"), A("--outside", action="store_true"),
+         A("--flow", help="origen>destino:puerto"), A("--request", help="id de la solicitud de acceso (AR-0001)"), A("--reason", required=True))
+    _act("approve", "aprueba una acción", A("id"), A("--by", required=True))
+    _act("reject", "rechaza una acción", A("id"), A("--by", required=True), A("--reason", default=""))
+    _act("execute", "ejecuta una acción aprobada (modo laboratorio: registra el cambio, no toca equipos)", A("id"), A("--by", required=True))
+    _act("rollback", "revierte una acción ejecutada", A("id"), A("--by", required=True), A("--reason", required=True))
+    _act("done", "registra que una persona hizo a mano una acción recomendada", A("id"), A("--by", required=True), A("--note", default=""))
+    _act("freeze", "interruptor general: no se ejecuta nada hasta levantarlo", A("--by", required=True), A("--reason", default=""))
+    _act("thaw", "levanta el interruptor general", A("--by", required=True), A("--reason", default=""))
+    _act("sweep", "vence lo que pasó de su ventana")
+    _act("verify", "comprueba que el registro de auditoría no fue alterado")
+    _act("list", "lista las acciones y los problemas", A("--top", type=int, default=0))
+    _act("suggest", "sugiere qué flujos bloquear para cerrar hallazgos, con su costo")
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")

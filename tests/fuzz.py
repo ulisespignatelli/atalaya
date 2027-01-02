@@ -179,6 +179,18 @@ for n in range(N):
         except EXPECTED as e: pass
         except Exception as e: note("acceso-remoto", e)
 
+    # 8) acciones corruptas: normalización, motor (con sugerencias) e informe no deben romper
+    if n % 2 == 1:
+        fm = copy.deepcopy(full_model)
+        fm["actions"] = typed_swap(fm.get("actions", {}))
+        p = os.path.join(tmp, "act.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(fm, fh)
+        try:
+            m = Model.load(p); run_engines(m, ["actions"])
+        except EXPECTED as e: pass
+        except Exception as e: note("acciones", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)

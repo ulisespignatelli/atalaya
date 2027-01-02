@@ -43,6 +43,9 @@ T = {
         "acc_sum": "solicitudes", "acc_id": "Solicitud", "acc_who": "Quién", "acc_target": "Equipo", "acc_window": "Ventana", "acc_status": "Estado",
         "acc_appr": "Aprobaciones", "acc_audit_ok": "Registro de auditoría íntegro", "acc_audit_bad": "Registro de auditoría ALTERADO",
         "acc_events": "eventos", "acc_head": "hash final",
+        "ac": "Acciones de contención", "ac_hint": "Cada acción se mide antes (qué funciones cuesta) y pasa por el nivel de autonomía de las zonas que toca. En esta versión solo corre en modo laboratorio: registra el cambio y no toca ningún equipo.",
+        "ac_sum": "acciones", "ac_id": "Acción", "ac_level": "Nivel", "ac_risk": "Riesgo", "ac_cost": "Costo", "ac_sugg": "Sugeridas para cerrar hallazgos",
+        "ac_flow": "Flujo", "ac_lost": "pierde", "ac_deg": "degrada", "ac_frozen": "INTERRUPTOR GENERAL ACTIVADO",
         "cov": "Cobertura de detección", "cov_hint": "Qué técnicas de ataque tiene cada equipo sin ningún detector que las vigile, ordenado por prioridad (daño posible, huecos y exposición). Es una estimación: una regla cubre un equipo si podría dispararse con el tráfico que el modelo conoce de él.",
         "cov_asset": "Equipo", "cov_pct": "Cobertura", "cov_prio": "Prioridad", "cov_mw": "MW en juego", "cov_gaps": "Sin detección para",
         "cov_sum": "técnicas esperadas cubiertas", "cov_none": "sin huecos",
@@ -86,6 +89,9 @@ T = {
         "acc_sum": "requests", "acc_id": "Request", "acc_who": "Who", "acc_target": "Asset", "acc_window": "Window", "acc_status": "Status",
         "acc_appr": "Approvals", "acc_audit_ok": "Audit log intact", "acc_audit_bad": "Audit log TAMPERED",
         "acc_events": "events", "acc_head": "final hash",
+        "ac": "Containment actions", "ac_hint": "Each action is measured first (which functions it costs) and goes through the autonomy level of the zones it touches. This version only runs in lab mode: it records the change and touches no equipment.",
+        "ac_sum": "actions", "ac_id": "Action", "ac_level": "Level", "ac_risk": "Risk", "ac_cost": "Cost", "ac_sugg": "Suggested to close findings",
+        "ac_flow": "Flow", "ac_lost": "loses", "ac_deg": "degrades", "ac_frozen": "MASTER SWITCH ON",
         "cov": "Detection coverage", "cov_hint": "Which attack techniques each asset has with no detector watching for them, ranked by priority (possible damage, gaps and exposure). It is an estimate: a rule covers an asset if it could fire on the traffic the model knows about it.",
         "cov_asset": "Asset", "cov_pct": "Coverage", "cov_prio": "Priority", "cov_mw": "MW at stake", "cov_gaps": "No detection for",
         "cov_sum": "expected techniques covered", "cov_none": "no gaps",
@@ -295,6 +301,35 @@ def _access(payload, t):
             f"<th>{e(t['acc_status'])}</th><th>{e(t['acc_appr'])}</th></tr>{rows}</table>")
 
 
+def _actions(payload, t):
+    """Acciones de contención: estado, costo simulado y sugerencias (solo si hay datos)."""
+    e = html.escape
+    extra = (payload["engines"].get("actions") or {}).get("extra")
+    if not extra or not (extra.get("actions") or extra.get("suggestions")):
+        return ""
+    rows = "".join(
+        f"<tr><td><b>{e(r['id'])}</b><br><span class=\"muted\">{e(r['title'])}</span></td><td>{e(r['status'])}</td>"
+        f"<td>{e(r['level'])}</td><td>{e(r['risk'])}</td>"
+        f"<td>{len(r['lost'])} {e(t['ac_lost'])}, {len(r['degraded'])} {e(t['ac_deg'])}</td>"
+        f"<td class=\"num\">{len(r['approvals'])}/{r['required']}</td></tr>" for r in extra["actions"][:15])
+    sugg = "".join(
+        f"<tr><td>{e(g['flow'])}<br><span class=\"muted\">{e(g['finding'])}</span></td><td>{e(g['risk'])}</td>"
+        f"<td>{len(g['lost'])} {e(t['ac_lost'])}, {len(g['degraded'])} {e(t['ac_deg'])}</td><td>{e(g['level'])}</td></tr>"
+        for g in extra["suggestions"][:10])
+    a, s = extra["audit"], extra["summary"]
+    frozen = f"<p><b>{e(t['ac_frozen'])}</b></p>" if extra["policy"]["frozen"] else ""
+    state = t["acc_audit_ok"] if a["ok"] else t["acc_audit_bad"]
+    out = (f"<h2>{e(t['ac'])}</h2><p class=\"muted\">{e(t['ac_hint'])}</p>{frozen}"
+           f"<p><b>{s['actions']}</b> {e(t['ac_sum'])}. {e(state)}: {a['events']} {e(t['acc_events'])}, {e(t['acc_head'])} {e(a['head'][:16])}…</p>")
+    if rows:
+        out += (f"<table><tr><th>{e(t['ac_id'])}</th><th>{e(t['acc_status'])}</th><th>{e(t['ac_level'])}</th><th>{e(t['ac_risk'])}</th>"
+                f"<th>{e(t['ac_cost'])}</th><th>{e(t['acc_appr'])}</th></tr>{rows}</table>")
+    if sugg:
+        out += (f"<h3>{e(t['ac_sugg'])}</h3><table><tr><th>{e(t['ac_flow'])}</th><th>{e(t['ac_risk'])}</th><th>{e(t['ac_cost'])}</th>"
+                f"<th>{e(t['ac_level'])}</th></tr>{sugg}</table>")
+    return out
+
+
 def _physics(payload, t):
     """Tabla de invariantes físicas con sus episodios (solo si hay invariantes evaluadas)."""
     e = html.escape
@@ -397,6 +432,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_physics(payload, t)}
 {_coverage(payload, t)}
 {_access(payload, t)}
+{_actions(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

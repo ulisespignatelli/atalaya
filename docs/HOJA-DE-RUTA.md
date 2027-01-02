@@ -4,7 +4,7 @@ Meta: una plataforma de seguridad OT (eléctrica) con un solo modelo de planta y
 
 **Postura:** pasiva por defecto, activa bajo control. Atalaya observa, recomienda y, cuando una persona lo autoriza (o una política de bajo riesgo lo permite), actúa. En OT la disponibilidad va primero: ninguna acción activa se ejecuta sin medir antes su propia consecuencia.
 
-Estado: etapas 1 a 7 hechas (v0.7.0).
+Estado: etapas 1 a 7b hechas (v0.8.0). La 7b solo ejecuta en modo laboratorio.
 
 ## Principios de diseño para lo activo
 
@@ -26,8 +26,8 @@ Estado: etapas 1 a 7 hechas (v0.7.0).
 | 5 | Detección por física del proceso | Hecha |
 | 6 | Cobertura de detección | Hecha |
 | 7 | Broker de acceso remoto (plano de control) | Hecha |
-| 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Siguiente |
-| 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Pendiente |
+| 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Hecha (modo laboratorio) |
+| 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Siguiente |
 | 8 | Incidentes (correlación, paquete de evidencia) | Pendiente |
 | 9 | Índice de riesgo OT e informes ejecutivos | Pendiente |
 | 10 | Plataforma: base de datos, usuarios, MFA, roles, casos, administración | Pendiente |
@@ -43,7 +43,8 @@ Hecho: plano de control con solicitudes, doble aprobación en equipos críticos,
 - Cruce con el modelo (¿rompe la segmentación?) y con la detección (¿pasó algo durante la sesión?).
 - Se empieza por el plano de control y se integra con un bastión existente; luego un proxy propio.
 
-### Etapa 7b. Marco de acciones
+### Etapa 7b. Marco de acciones (hecha, v0.8.0)
+Hecho: tipos `isolate`, `block_flow` y `revoke_access`; niveles de autonomía por zona; simulación previa y nueva medición al ejecutar; doble aprobación en las críticas; reversión; tope por hora; interruptor general; auditoría encadenada; sugerencias a partir de segmentación. Falta: conectores reales (7c) y que las acciones se tengan en cuenta entre sí al simular. Ver [ACCIONES.md](ACCIONES.md).
 - Una acción = propuesta, simulación de consecuencia, aprobación, ejecución, verificación, reversión, auditoría.
 - Conectores intercambiables (firewalls, switches, NAC).
 - Todas las capacidades activas posteriores se enchufan a este marco.

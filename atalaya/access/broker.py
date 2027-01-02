@@ -247,8 +247,16 @@ def close_session(model, sid, now, recording=None, commands=None, actor="broker"
 def revoke(model, rid, by, reason, now):
     """Corta un acceso: anula la credencial y marca las sesiones activas como revocadas."""
     ra = _ra(model)
-    req = _request(ra, rid)
+    _request(ra, rid)
     _approver(ra, by, now, "revocar")
+    return revoke_checked(model, rid, by, reason, now)
+
+
+def revoke_checked(model, rid, by, reason, now):
+    """Corta el acceso sin verificar quién lo pide: lo usa el marco de acciones, que ya exigió sus propias
+    aprobaciones. Quien llama es responsable de haber autorizado."""
+    ra = _ra(model)
+    req = _request(ra, rid)
     if req["status"] in ("denied", "expired", "revoked", "completed"):
         raise AccessError(f"la solicitud {rid} ya terminó (estado: {req['status']})")
     req["status"], req["cred"] = "revoked", None
