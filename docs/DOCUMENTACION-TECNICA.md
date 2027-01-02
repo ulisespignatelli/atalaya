@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.6.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
+Versión 0.7.0. Plataforma de seguridad OT defensiva y de solo lectura: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -180,6 +180,19 @@ Detalle en [COBERTURA.md](COBERTURA.md). Resumen del código:
 - **Cambios en etapas anteriores**: `Rule.meta()` ahora incluye `scope`; el importador de arquitectura normaliza los nombres de protocolo como las capturas (`IEC 104` pasa a `iec104`; antes los flujos declarados no coincidían con las reglas); el motor de registro resuelve dependencias entre motores.
 
 Verificación: 197 tests, `bandit` limpio y fuzzing limpio. El fuzzing sobre modelos completos corruptos halló un `TypeError` en mi lectura del bloque de proceso y otro, anterior, en la validación de funciones de la etapa 3; ambos corregidos con test de regresión.
+
+## 4d. Etapa 7: acceso remoto
+
+Detalle en [ACCESO-REMOTO.md](ACCESO-REMOTO.md). Resumen del código:
+
+- **`access/store.py`**: `normalize` valida el bloque `model.remote_access` (política, personas, solicitudes, sesiones, eventos) con topes; un error sale como `AccessError`, que el modelo convierte en `ModelError`.
+- **`access/audit.py`**: eventos encadenados por hash (`seq, ts, actor, action, request, session, detail, prev, hash`); `verify` distingue cadena rota y reloj que retrocede.
+- **`access/broker.py`**: operaciones del ciclo de vida. Todas reciben `now` de forma explícita. Credencial con `secrets.token_urlsafe(32)`, solo se guarda su SHA-256, `hmac.compare_digest`, un solo uso, bloqueo a los 5 fallos.
+- **`access/analyze.py`**: `analyze(model)` revisa todo el historial contra la política y cruza con las alertas de detección y los flujos del modelo. Devuelve problemas y el `extra` (`kind: "access"`), sin hashes de credenciales.
+- **`access/demo.py`**: historial ficticio. **`engines/access.py`**: motor `access`.
+- **Cambios en etapas anteriores**: `coverage/analyze.py` importa el motor de consecuencias de forma diferida (`_cq()`), lo que resolvió un ciclo de importación; `/api/plant` excluye `remote_access`.
+
+Verificación: 240 tests, `bandit` limpio y fuzzing limpio. Al armar el frontend, la validación de respuestas encontró dos diferencias de formato con el backend (`denial` y `alert_severity`); se corrigieron y quedaron con test.
 
 ## 5. Cómo extender
 

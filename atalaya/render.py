@@ -39,6 +39,10 @@ T = {
         "det": "Detección en la red", "det_hint": "Reglas de detección aplicadas a las capturas, con su cantidad de alertas. Cada regla trae sus propias pruebas.",
         "det_rule": "Regla", "det_sev": "Severidad", "det_alerts": "Alertas", "det_events": "Eventos", "det_hosts": "Orígenes",
         "det_info": "eventos analizados en",
+        "acc": "Acceso remoto", "acc_hint": "Quién pidió entrar a qué equipo, con qué aprobación y qué pasó durante la sesión. Atalaya decide y registra; no transporta el tráfico de la sesión.",
+        "acc_sum": "solicitudes", "acc_id": "Solicitud", "acc_who": "Quién", "acc_target": "Equipo", "acc_window": "Ventana", "acc_status": "Estado",
+        "acc_appr": "Aprobaciones", "acc_audit_ok": "Registro de auditoría íntegro", "acc_audit_bad": "Registro de auditoría ALTERADO",
+        "acc_events": "eventos", "acc_head": "hash final",
         "cov": "Cobertura de detección", "cov_hint": "Qué técnicas de ataque tiene cada equipo sin ningún detector que las vigile, ordenado por prioridad (daño posible, huecos y exposición). Es una estimación: una regla cubre un equipo si podría dispararse con el tráfico que el modelo conoce de él.",
         "cov_asset": "Equipo", "cov_pct": "Cobertura", "cov_prio": "Prioridad", "cov_mw": "MW en juego", "cov_gaps": "Sin detección para",
         "cov_sum": "técnicas esperadas cubiertas", "cov_none": "sin huecos",
@@ -78,6 +82,10 @@ T = {
         "det": "Network detection", "det_hint": "Detection rules applied to the captures, with their alert counts. Each rule ships its own tests.",
         "det_rule": "Rule", "det_sev": "Severity", "det_alerts": "Alerts", "det_events": "Events", "det_hosts": "Sources",
         "det_info": "events analysed in",
+        "acc": "Remote access", "acc_hint": "Who asked to reach which asset, with what approval and what happened during the session. Atalaya decides and records; it does not carry the session traffic.",
+        "acc_sum": "requests", "acc_id": "Request", "acc_who": "Who", "acc_target": "Asset", "acc_window": "Window", "acc_status": "Status",
+        "acc_appr": "Approvals", "acc_audit_ok": "Audit log intact", "acc_audit_bad": "Audit log TAMPERED",
+        "acc_events": "events", "acc_head": "final hash",
         "cov": "Detection coverage", "cov_hint": "Which attack techniques each asset has with no detector watching for them, ranked by priority (possible damage, gaps and exposure). It is an estimate: a rule covers an asset if it could fire on the traffic the model knows about it.",
         "cov_asset": "Asset", "cov_pct": "Coverage", "cov_prio": "Priority", "cov_mw": "MW at stake", "cov_gaps": "No detection for",
         "cov_sum": "expected techniques covered", "cov_none": "no gaps",
@@ -263,6 +271,30 @@ def _coverage(payload, t):
             f"<th>{e(t['cov_mw'])}</th><th>{e(t['cov_gaps'])}</th></tr>{rows}</table>")
 
 
+def _access(payload, t):
+    """Solicitudes de acceso remoto y estado del registro de auditoría (solo si hay datos)."""
+    import datetime
+    e = html.escape
+    extra = (payload["engines"].get("access") or {}).get("extra")
+    if not extra or not extra.get("requests"):
+        return ""
+
+    def hm(ts):
+        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    rows = "".join(
+        f"<tr><td><b>{e(r['id'])}</b></td><td>{e(r['requester'])}<br><span class=\"muted\">{e(r['org'])}</span></td>"
+        f"<td>{e(r['target'])}<br><span class=\"muted\">{e(r['method'])}</span></td>"
+        f"<td>{e(hm(r['start']))} – {e(hm(r['end'])[11:])}</td><td>{e(r['status'])}</td>"
+        f"<td class=\"num\">{len(r['approvals'])}/{r['required']}</td></tr>"
+        for r in extra["requests"][:15])
+    a, s = extra["audit"], extra["summary"]
+    state = t["acc_audit_ok"] if a["ok"] else t["acc_audit_bad"]
+    return (f"<h2>{e(t['acc'])}</h2><p class=\"muted\">{e(t['acc_hint'])}</p>"
+            f"<p><b>{s['requests']}</b> {e(t['acc_sum'])}. {e(state)}: {a['events']} {e(t['acc_events'])}, {e(t['acc_head'])} {e(a['head'][:16])}…</p>"
+            f"<table><tr><th>{e(t['acc_id'])}</th><th>{e(t['acc_who'])}</th><th>{e(t['acc_target'])}</th><th>{e(t['acc_window'])}</th>"
+            f"<th>{e(t['acc_status'])}</th><th>{e(t['acc_appr'])}</th></tr>{rows}</table>")
+
+
 def _physics(payload, t):
     """Tabla de invariantes físicas con sus episodios (solo si hay invariantes evaluadas)."""
     e = html.escape
@@ -364,6 +396,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_detection(payload, t)}
 {_physics(payload, t)}
 {_coverage(payload, t)}
+{_access(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

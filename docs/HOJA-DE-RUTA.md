@@ -4,7 +4,7 @@ Meta: una plataforma de seguridad OT (eléctrica) con un solo modelo de planta y
 
 **Postura:** pasiva por defecto, activa bajo control. Atalaya observa, recomienda y, cuando una persona lo autoriza (o una política de bajo riesgo lo permite), actúa. En OT la disponibilidad va primero: ninguna acción activa se ejecuta sin medir antes su propia consecuencia.
 
-Estado: etapas 1 a 6 hechas (v0.6.0).
+Estado: etapas 1 a 7 hechas (v0.7.0).
 
 ## Principios de diseño para lo activo
 
@@ -25,8 +25,8 @@ Estado: etapas 1 a 6 hechas (v0.6.0).
 | 4 | Detección como código para OT | Hecha |
 | 5 | Detección por física del proceso | Hecha |
 | 6 | Cobertura de detección | Hecha |
-| 7 | Broker de acceso remoto (con control efectivo) | Siguiente |
-| 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Pendiente |
+| 7 | Broker de acceso remoto (plano de control) | Hecha |
+| 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Siguiente |
 | 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Pendiente |
 | 8 | Incidentes (correlación, paquete de evidencia) | Pendiente |
 | 9 | Índice de riesgo OT e informes ejecutivos | Pendiente |
@@ -35,7 +35,8 @@ Estado: etapas 1 a 6 hechas (v0.6.0).
 
 Nota de orden: la 10 es requisito de seguridad para ejecutar acciones reales. Las etapas 7b y 7c pueden diseñarse y probarse en laboratorio antes, pero no usarse en producción hasta tener la 10.
 
-### Etapa 7. Broker de acceso remoto
+### Etapa 7. Broker de acceso remoto (hecha, v0.7.0)
+Hecho: plano de control con solicitudes, doble aprobación en equipos críticos, credenciales de un solo uso, auditoría encadenada y cruce con el modelo y la detección. Falta: bastión o proxy propio que transporte y grabe la sesión, e identidad autenticada (etapa 10). Ver [ACCESO-REMOTO.md](ACCESO-REMOTO.md).
 - Solicitudes con motivo, ventana de tiempo y equipo destino; aprobación; políticas por rol y zona.
 - Bastión con credenciales de un solo uso, vencimiento obligatorio y grabación de sesiones.
 - Acceso centrado en identidad (quién, a qué, cuándo, por qué).

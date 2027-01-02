@@ -28,7 +28,7 @@ def _by_id(results):
 
 class EngineTests(TmpDirTest):
     def test_registry_has_engines(self):
-        self.assertEqual(set(REGISTRY), {"segmentation", "drift", "consequence", "isolation", "detection", "physics", "coverage"})
+        self.assertEqual(set(REGISTRY), {"segmentation", "drift", "consequence", "isolation", "detection", "physics", "coverage", "access"})
 
     def test_unknown_engine_is_rejected(self):
         with self.assertRaises(KeyError):
@@ -39,7 +39,7 @@ class EngineTests(TmpDirTest):
         counts = {k: len(v) for k, v in results.items()}
         # sin detectores cargados, lo único que dice el sistema es que no hay cobertura
         self.assertGreater(counts.pop("coverage"), 0)
-        self.assertEqual(counts, {"segmentation": 0, "drift": 0, "consequence": 0, "isolation": 0, "detection": 0, "physics": 0})
+        self.assertEqual(counts, {"segmentation": 0, "drift": 0, "consequence": 0, "isolation": 0, "detection": 0, "physics": 0, "access": 0})
 
     def test_incident_findings(self):
         found = _by_id(run_engines(_scenario(self, traffic.incident()), ["segmentation", "drift"]))

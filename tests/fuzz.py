@@ -1,3 +1,4 @@
+import copy
 """Fuzzing: archivos corruptos o hostiles contra todos los lectores, motores, informe y runbook.
 
 Uso: python tests/fuzz.py [iteraciones] [semilla]
@@ -165,6 +166,18 @@ for n in range(N):
             m = Model.load(p); run_engines(m)
         except EXPECTED as e: pass
         except Exception as e: note("modelo-completo", e)
+
+    # 7) acceso remoto corrompido: normalización, motor y informe no deben romper
+    if n % 2 == 0:
+        fm = copy.deepcopy(full_model)
+        fm["remote_access"] = typed_swap(fm.get("remote_access", {}))
+        p = os.path.join(tmp, "acc.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(fm, fh)
+        try:
+            m = Model.load(p); run_engines(m, ["access"])
+        except EXPECTED as e: pass
+        except Exception as e: note("acceso-remoto", e)
 
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000

@@ -11,7 +11,7 @@ from .engines import REGISTRY, SEVERITIES, run_engines
 from .importers import (import_architecture, import_assets_csv, import_capture,
                         import_functions, import_otscope_json, import_process,
                         import_rules_csv)
-from .model import Model, ModelError
+from .model import Model, ModelError, read_json
 from .render import write_outputs
 
 DEFAULT_MODEL = "atalaya-model.json"
@@ -228,6 +228,97 @@ def cmd_coverage(args):
     return 0
 
 
+def _when(text, now):
+    """Fecha ISO 8601 (sin zona se toma como UTC) o 'now'."""
+    import datetime
+    if text in (None, "", "now"):
+        return now
+    try:
+        dt = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"fecha inválida: {text[:40]!r} (usá 2027-01-15T09:00 o 'now')") from None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.timestamp()
+
+
+def _fmt(ts):
+    import datetime
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def cmd_access(args):
+    import time
+    from . import access
+    from .access import analyze as access_analyze
+    model = _load(args.model)
+    now, act = time.time(), args.action
+    save = True
+    if act == "import":
+        n = access.import_config(model, read_json(args.config), now)
+        print(f"{n} persona(s) y la política cargadas desde {args.config}.")
+    elif act == "request":
+        r = access.request_access(model, args.requester, args.target, args.method, args.reason,
+                                  _when(args.start, now), args.minutes, now, work_order=args.work_order or "")
+        print(f"Solicitud {r['id']}: {r['target']} por {r['method']}, de {_fmt(r['start'])} a {_fmt(r['end'])}. "
+              f"Necesita {r['required']} aprobación(es) de personas distintas a quien la pidió.")
+    elif act == "approve":
+        r = access.approve(model, args.id, args.by, now)
+        print(f"{r['id']}: {len(r['approvals'])} de {r['required']} aprobación(es)" + (". Aprobada." if r["status"] == "approved" else "."))
+    elif act == "deny":
+        access.deny(model, args.id, args.by, args.reason, now)
+        print(f"{args.id} rechazada.")
+    elif act == "issue":
+        token, exp = access.issue_credential(model, args.id, now)
+        print(f"Credencial de un solo uso para {args.id}, vale hasta {_fmt(exp)}.")
+        print("Se muestra UNA vez y no queda guardada (solo su hash). Entregala por un canal seguro:")
+        print(token)
+    elif act == "start":
+        token = sys.stdin.readline().strip() if args.token_stdin else os.environ.get("ATALAYA_ACCESS_TOKEN", "")
+        if not token:
+            print("error: dame el token por la variable ATALAYA_ACCESS_TOKEN o con --token-stdin (nunca como argumento)", file=sys.stderr)
+            return 2
+        try:
+            sess = access.start_session(model, args.id, token, now, args.source_ip or "")
+        except access.AccessError:
+            model.save(args.model)  # el intento fallido queda en el registro
+            raise
+        print(f"Sesión {sess['id']} iniciada para {args.id}.")
+    elif act == "close":
+        s = access.close_session(model, args.id, now, recording=args.recording, commands=args.commands, actor=args.by or "broker")
+        print(f"Sesión {s['id']} cerrada" + (f" (grabación {s['recording_sha256'][:12]}…)." if s["recording_sha256"] else " sin grabación registrada."))
+    elif act == "revoke":
+        access.revoke(model, args.id, args.by, args.reason, now)
+        print(f"{args.id} revocada: la credencial y las sesiones activas quedaron anuladas.")
+    elif act == "sweep":
+        e, o = access.sweep(model, now)
+        print(f"{e} solicitud(es) vencida(s); {o} sesión(es) activa(s) fuera de su ventana.")
+    elif act == "verify":
+        save = False
+        ra = model.remote_access
+        problems = access.verify(ra["events"])
+        head = ra["events"][-1]["hash"] if ra["events"] else "-"
+        print(f"{len(ra['events'])} evento(s). Hash final: {head}")
+        for _k, t in problems:
+            print(f"  PROBLEMA: {t}")
+        print("Registro íntegro." if not problems else f"{len(problems)} problema(s) en el registro.")
+        print("Anotá el hash final en otro lugar para poder comprobar más adelante que no se reescribió todo.")
+        return 1 if problems else 0
+    else:  # list
+        save = False
+        problems, extra = access_analyze(model)
+        s = extra["summary"]
+        print(f"{s['requests']} solicitud(es): {s['pending']} pendiente(s), {s['approved']} aprobada(s), {s['completed']} completada(s), "
+              f"{s['denied']} rechazada(s), {s['expired']} vencida(s), {s['revoked']} revocada(s); {s['active']} sesión(es) activa(s).")
+        for r in extra["requests"][: args.top or 20]:
+            print(f"  {r['id']}  {r['status']:<9} {r['requester']} -> {r['target']} ({r['method']}) {_fmt(r['start'])}, {len(r['approvals'])}/{r['required']} aprob.")
+        for p in problems:
+            print(f"  {p['severity'].upper():<6} {p['title']}")
+    if save:
+        model.save(args.model)
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -341,6 +432,33 @@ def main(argv=None):
     cv.add_argument("--write-rules", metavar="DIR", help="escribir esqueletos de reglas para los huecos de los equipos mostrados")
     cv.set_defaults(func=cmd_coverage)
 
+    ac = sub.add_parser("access", help="broker de acceso remoto: solicitar, aprobar, emitir credencial, auditar")
+    acs = ac.add_subparsers(dest="action", required=True)
+
+    def _acc(name, help_, *opts):
+        q = acs.add_parser(name, help=help_)
+        q.add_argument("-m", "--model", default=DEFAULT_MODEL)
+        for o in opts:
+            q.add_argument(*o[0], **o[1])
+        q.set_defaults(func=cmd_access)
+        return q
+    A = lambda *n, **k: (n, k)  # noqa: E731
+    _acc("import", "carga personas y política desde un archivo atalaya.access/1", A("config"))
+    _acc("request", "pide un acceso a un equipo", A("--requester", required=True), A("--target", required=True),
+         A("--method", required=True), A("--reason", required=True), A("--minutes", type=int, required=True),
+         A("--start", default="now", help="inicio ISO 8601 (UTC si no lleva zona) o 'now'"), A("--work-order", default=""))
+    _acc("approve", "aprueba una solicitud", A("id"), A("--by", required=True))
+    _acc("deny", "rechaza una solicitud", A("id"), A("--by", required=True), A("--reason", default=""))
+    _acc("issue", "emite la credencial de un solo uso de una solicitud aprobada", A("id"))
+    _acc("start", "registra el inicio de la sesión con su token (ATALAYA_ACCESS_TOKEN o --token-stdin)", A("id"),
+         A("--token-stdin", action="store_true"), A("--source-ip", default=""))
+    _acc("close", "cierra una sesión", A("id"), A("--recording", metavar="ARCHIVO", help="archivo de la grabación (se guarda su hash SHA-256)"),
+         A("--commands", type=int), A("--by"))
+    _acc("revoke", "corta un acceso y anula su credencial", A("id"), A("--by", required=True), A("--reason", default=""))
+    _acc("sweep", "vence lo que pasó de su ventana y marca la hora en el registro")
+    _acc("verify", "comprueba que el registro de auditoría no fue alterado")
+    _acc("list", "lista solicitudes y problemas", A("--top", type=int, default=0))
+
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")
     z.add_argument("--name")
@@ -390,6 +508,6 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         return args.func(args)
-    except (ModelError, PcapError, OSError, KeyError, RecursionError, json.JSONDecodeError) as exc:
+    except (ModelError, PcapError, OSError, KeyError, ValueError, RecursionError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

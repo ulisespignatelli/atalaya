@@ -218,10 +218,13 @@ class CliTests(DemoCase, TmpDirTest):
         files = sorted(os.listdir(d))
         self.assertTrue(files and all(f.endswith(".rule.json") for f in files))
         self.assertEqual(cli("rules", "validate", d)[0], 0)
-        before = open(os.path.join(d, files[0]), encoding="utf-8").read()
+        def leer():
+            with open(os.path.join(d, files[0]), encoding="utf-8") as fh:
+                return fh.read()
+        before = leer()
         code, out, _ = cli("coverage", "-m", self.path, "--top", "3", "--write-rules", d)
         self.assertIn("0 esqueleto(s)", out)
-        self.assertEqual(open(os.path.join(d, files[0]), encoding="utf-8").read(), before)  # no pisa nada
+        self.assertEqual(leer(), before)  # no pisa nada
         self.assertEqual(cli("rules", "test", d)[0], 1)  # sin pruebas todavía: rules test lo rechaza
 
     def test_errors(self):

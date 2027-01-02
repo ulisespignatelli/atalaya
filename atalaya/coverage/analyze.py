@@ -12,12 +12,17 @@ que el modelo conoce de ese equipo; no prueba que vaya a dispararse en una intru
 from collections import defaultdict
 
 from .. import grid
-from ..engines import consequence as cq
 from ..model import is_public
 from .catalog import TECHNIQUES, TOTAL_WEIGHT, kind_of, techniques_in
 
 FALLBACK_IMPACT = {"controller": 0.5, "gateway": 0.4, "supervisory": 0.3, "engineering": 0.3}
 MIN_IMPACT = 0.1
+
+
+def _cq():
+    """El motor de consecuencias se importa al usarlo: importarlo arriba crea un ciclo con `engines`."""
+    from ..engines import consequence
+    return consequence
 
 
 def _selector_ok(dst, asset, zone, declared):
@@ -74,11 +79,11 @@ def _impact(model, prior_extra, proc):
 
 def analyze(model, prior_extra=None):
     proc = _process(model)
-    assumptions = dict(cq.DEFAULT_ASSUMPTIONS, **(proc.get("assumptions") or {}))
-    edges = cq._edges(model, assumptions)
-    has_decl = any(cq._declared(a) for a in model.assets.values())
+    assumptions = dict(_cq().DEFAULT_ASSUMPTIONS, **(proc.get("assumptions") or {}))
+    edges = _cq()._edges(model, assumptions)
+    has_decl = any(_cq()._declared(a) for a in model.assets.values())
     explicit = set(proc.get("entries", []))
-    entries = {aid: cq._entry_reason(model, aid, has_decl, explicit) for aid in model.assets}
+    entries = {aid: _cq()._entry_reason(model, aid, has_decl, explicit) for aid in model.assets}
     entries = {a: r for a, r in entries.items() if r}
 
     inbound, outbound = defaultdict(list), defaultdict(list)
@@ -88,13 +93,13 @@ def analyze(model, prior_extra=None):
 
     def end(pid):
         a = model.assets[pid]
-        return dict(a, id=pid), model.zone_of(pid), cq._declared(a)
+        return dict(a, id=pid), model.zone_of(pid), _cq()._declared(a)
 
     rules = list(model.detections["rules"])
     invs = list(model.physical["invariants"])
     direct, impact_source = _impact(model, prior_extra, proc)
 
-    reach = {aid: cq._reach(edges, aid, assumptions["max_hops"]) for aid in model.assets}
+    reach = {aid: _cq()._reach(edges, aid, assumptions["max_hops"]) for aid in model.assets}
     exposed_from = defaultdict(list)
     for e in entries:
         for a in reach[e]:
@@ -108,10 +113,10 @@ def analyze(model, prior_extra=None):
     for aid in sorted(model.assets):
         a = model.assets[aid]
         kind = kind_of(a.get("type"))
-        if kind == "other" or not cq._declared(a):
+        if kind == "other" or not _cq()._declared(a):
             continue
         zone = model.zone_of(aid)
-        observed = any(s.startswith(cq.OBSERVED_PREFIXES) for s in a.get("sources", []))
+        observed = any(s.startswith(_cq().OBSERVED_PREFIXES) for s in a.get("sources", []))
         expected = [t for t, d in TECHNIQUES.items() if kind in d["kinds"]]
         me = dict(a, id=aid)
         as_victim = [(p, me, zone, True) for p in inbound.get(aid, [])]

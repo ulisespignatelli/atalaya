@@ -124,6 +124,11 @@ def _check_shapes(d):
                                      f"tiene un tipo inválido")
 
 
+def _access_empty(ra):
+    from .access.store import is_empty
+    return is_empty(ra)
+
+
 class Model:
     def __init__(self, data=None):
         d = data or {}
@@ -150,6 +155,11 @@ class Model:
             try:
                 self.physical = normalize_physical(d.get("physical"))
             except PhysicsError as exc:
+                raise ModelError(str(exc)) from exc
+            from .access.store import AccessError, normalize as normalize_access
+            try:
+                self.remote_access = normalize_access(d.get("remote_access"))
+            except AccessError as exc:
                 raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
@@ -375,7 +385,8 @@ class Model:
                 "process": self.process,
                 "functions": [self.functions[k] for k in sorted(self.functions)],
                 **({"detections": self.detections} if self.detections["rules"] else {}),
-                **({"physical": self.physical} if self.physical["invariants"] else {})}
+                **({"physical": self.physical} if self.physical["invariants"] else {}),
+                **({} if _access_empty(self.remote_access) else {"remote_access": self.remote_access})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

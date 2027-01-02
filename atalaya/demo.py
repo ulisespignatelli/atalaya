@@ -8,6 +8,7 @@ from .detect.store import normalize
 from .process import load_invariants, run_invariants
 from .process import synth
 from .process.store import normalize as normalize_physical
+from .access.demo import config as access_config, seed as seed_access
 from .engines import run_engines
 from .grid import available as pandapower_available
 from .importers import import_architecture, import_capture, import_functions, import_process
@@ -135,6 +136,8 @@ def build(out_dir, lang="es", log=print):
     funcs = os.path.join(out_dir, "functions.json")
     with open(funcs, "w", encoding="utf-8") as f:
         json.dump(FUNCTIONS, f, indent=2, ensure_ascii=False)
+    with open(os.path.join(out_dir, "access.json"), "w", encoding="utf-8") as f:
+        json.dump(access_config(True), f, indent=2, ensure_ascii=False)
     with_process = pandapower_available()
     if not with_process:
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
@@ -162,6 +165,7 @@ def build(out_dir, lang="es", log=print):
         model.detections = normalize(run_rules(rules, [pcap], model))
         model.physical = normalize_physical(run_invariants(invariants, [series[name]], time_col="time_s",
                                                            label_col="attack"))
+        seed_access(model, name == "incident", out_dir)
         results = run_engines(model)
         sub = os.path.join(out_dir, name)
         model.save(os.path.join(out_dir, f"{name}-model.json"))

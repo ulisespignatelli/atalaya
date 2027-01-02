@@ -46,7 +46,7 @@ Atalaya never opens pandapower files (their JSON format can instantiate arbitrar
 
 Security: every file is untrusted input. JSON, types, ports and sizes are validated, nothing is deserialized with code, runbook text is escaped, and the code is checked with `bandit` and fuzzing in CI.
 
-Roadmap (stage 6 done): coverage-gap analysis, remote-access broker. See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
+Roadmap (stage 7 done): coverage-gap analysis, remote-access broker (control plane: requests, dual approval, one-time credentials, hash-chained audit; see docs/ACCESO-REMOTO.md). See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
 
 ## License
 
