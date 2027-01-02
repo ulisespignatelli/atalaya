@@ -11,6 +11,7 @@ from .process.store import normalize as normalize_physical
 from .access.demo import config as access_config, seed as seed_access
 from .actions.demo import config as actions_config, seed as seed_actions
 from .incidents.demo import config as incidents_config, seed as seed_incidents
+from .risk.demo import config as risk_config, seed as seed_risk, seed_history as seed_risk_history
 from .engines import run_engines
 from .grid import available as pandapower_available
 from .importers import import_architecture, import_capture, import_functions, import_process
@@ -144,6 +145,8 @@ def build(out_dir, lang="es", log=print):
         json.dump(actions_config(), f, indent=2, ensure_ascii=False)
     with open(os.path.join(out_dir, "incidents.json"), "w", encoding="utf-8") as f:
         json.dump(incidents_config(), f, indent=2, ensure_ascii=False)
+    with open(os.path.join(out_dir, "risk.json"), "w", encoding="utf-8") as f:
+        json.dump(risk_config(), f, indent=2, ensure_ascii=False)
     with_process = pandapower_available()
     if not with_process:
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
@@ -156,7 +159,7 @@ def build(out_dir, lang="es", log=print):
     series = {"baseline": os.path.join(pdir, "feeder-normal.csv"), "incident": os.path.join(pdir, "feeder-attack.csv")}
     synth.write_csv(series["baseline"], seed=3, hours=6, attacks=False)
     synth.write_csv(series["incident"], seed=2, hours=6, attacks=True)
-    summary = {}
+    summary, base_info = {}, None
     for name, cap in (("baseline", traffic.baseline()), ("incident", traffic.incident())):
         pcap = os.path.join(out_dir, f"{name}.pcap")
         cap.write(pcap)
@@ -174,7 +177,14 @@ def build(out_dir, lang="es", log=print):
         seed_access(model, name == "incident", out_dir)
         seed_actions(model, name == "incident")
         seed_incidents(model, name == "incident")
+        seed_risk(model)
         results = run_engines(model)
+        if name == "baseline":
+            from .risk.score import build as build_risk
+            base_info = build_risk(model, results)
+        elif base_info is not None:
+            seed_risk_history(model, base_info, 1700000600.0)  # fotos anteriores: la tendencia se ve contra la línea base
+            results = run_engines(model)
         sub = os.path.join(out_dir, name)
         model.save(os.path.join(out_dir, f"{name}-model.json"))
         write_outputs(model, results, sub, lang)

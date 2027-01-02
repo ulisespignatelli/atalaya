@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.9.0. Plataforma de seguridad OT defensiva: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Desde la etapa 7b tiene un marco de acciones, pero solo en modo laboratorio: registra el cambio y no toca ningún equipo. Los datos de la demo son ficticios.
+Versión 0.10.0. Plataforma de seguridad OT defensiva: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Desde la etapa 7b tiene un marco de acciones, pero solo en modo laboratorio: registra el cambio y no toca ningún equipo. Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -220,6 +220,18 @@ Detalle en [INCIDENTES.md](INCIDENTES.md). Resumen del código:
 - Al correr la verificación, el fuzzer encontró un fallo previo: una red eléctrica degenerada (impedancia nula) hacía escapar una división por cero de pandapower; ahora se trata como flujo que no converge.
 
 Verificación: 321 tests, `bandit` limpio y fuzzing limpio (el fuzzer ahora también muta `incidents`).
+
+## 4g. Etapa 9: índice de riesgo
+
+Detalle en [RIESGO.md](RIESGO.md). Resumen del código:
+
+- **`risk/store.py`**: `normalize` valida `model.risk` (política con pesos que suman 1, costo, moneda, horas; fotos ordenadas, con tope). Errores como `RiskError`, que el modelo convierte en `ModelError`.
+- **`risk/score.py`**: `build` calcula los cinco componentes desde el resultado de los otros motores (`prior`), el piso del eslabón más débil, el costo, las zonas, los equipos y el plan de reducción acumulativo (recalcula el índice saltándose los hallazgos ya resueltos).
+- **`risk/manager.py`**: cargar la política y guardar fotos (rechaza un reloj que retrocede). **`risk/report.py`**: informes gerencial y técnico en Markdown con el texto escapado. **`risk/demo.py`**.
+- **`engines/risk.py`**: `needs` de los ocho motores que alimentan el índice; solo genera el hallazgo `risk:worsened`.
+- `/api/plant` excluye `risk`. El frontend valida cada puntaje en rango 0 a 100.
+
+Verificación: 349 tests, `bandit` limpio y fuzzing limpio (el fuzzer ahora también muta `risk`).
 
 ## 5. Cómo extender
 

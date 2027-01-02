@@ -457,6 +457,53 @@ def cmd_incidents(args):
     return 0
 
 
+def cmd_risk(args):
+    import time
+    from . import risk
+    from .risk import report
+    model = _load(args.model)
+    act, save = args.action, False
+    if act == "import":
+        risk.import_config(model, read_json(args.config))
+        print(f"Política de riesgo cargada desde {args.config}.")
+        save = True
+    else:
+        info = run_engines(model, ["risk"])["risk"].extra
+        if info is None:
+            raise ValueError("el modelo no tiene activos: no hay nada que calcular")
+        name = model.meta.get("name", "")
+        if act == "snapshot":
+            snap = risk.snapshot(model, info, time.time(), args.by or "", args.label or "")
+            print(f"Foto guardada: índice {snap['index']:g} ({info['level_es']}).")
+            save = True
+        elif act == "report":
+            body = report.executive(info, name) if args.audience == "exec" else report.technical(info, name)
+            with open(args.out, "w", encoding="utf-8") as f:
+                f.write(body)
+            print(f"Informe {'gerencial' if args.audience == 'exec' else 'técnico'} escrito en {args.out}")
+        elif act == "history":
+            for s in info["trend"]["series"]:
+                print(f"  {s['index']:>5g}  {s['label']}")
+            print(f"Ahora: {info['index']:g} ({info['level_es']})")
+        else:  # show
+            print(f"Índice de riesgo OT: {info['index']:g} de 100 ({info['level_es']})")
+            d = info["trend"]["delta"]
+            if d is not None:
+                print(f"  Respecto de la última foto: {d:+g}")
+            for c in info["components"]:
+                print(f"  {c['name']:<26} {c['value']:>5g} x {c['weight']:g} = {c['points']:g}")
+            if info["weakest_link"]["applies"]:
+                print(f"  (el eslabón más débil, {info['weakest_link']['name']}, fija un piso de {info['weakest_link']['floor']:g})")
+            if info["cost"]:
+                c = info["cost"]
+                print(f"  Pérdida posible simulada: {c['amount']:,.0f} {c['currency']} ({c['mw']:g} MW x {c['hours']:g} h)")
+            for i, w in enumerate(info["plan"][:5], 1):
+                print(f"  Paso {i}: {w['title']} -> índice {w['index_after']:g}")
+    if save:
+        model.save(args.model)
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -643,6 +690,22 @@ def main(argv=None):
     _inc("close", "cierra un incidente", A("id"), A("--by", required=True), A("--resolution", required=True, choices=["true_positive", "false_positive", "accepted_risk"]), A("--text", required=True))
     _inc("reopen", "reabre un incidente cerrado", A("id"), A("--by", required=True), A("--reason", required=True))
     _inc("verify", "comprueba que el registro de auditoría no fue alterado")
+
+    rk = sub.add_parser("risk", help="índice de riesgo OT: calcula, explica, guarda fotos para la tendencia e informa")
+    rks = rk.add_subparsers(dest="action", required=True)
+
+    def _rk(name, help_, *opts):
+        q = rks.add_parser(name, help=help_)
+        q.add_argument("-m", "--model", default=DEFAULT_MODEL)
+        for o in opts:
+            q.add_argument(*o[0], **o[1])
+        q.set_defaults(func=cmd_risk)
+        return q
+    _rk("import", "carga la política (pesos, costo por MWh) desde un archivo atalaya.risk/1", A("config"))
+    _rk("show", "muestra el índice, sus componentes y el plan de reducción")
+    _rk("snapshot", "guarda una foto del índice para ver la tendencia", A("--by", default=""), A("--label", default=""))
+    _rk("history", "muestra las fotos guardadas")
+    _rk("report", "escribe el informe en Markdown", A("--audience", choices=["exec", "tech"], default="exec"), A("-o", "--out", default="riesgo.md"))
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")

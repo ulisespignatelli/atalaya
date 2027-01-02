@@ -134,6 +134,11 @@ def _incidents_empty(x):
     return is_empty(x)
 
 
+def _risk_empty(x):
+    from .risk.store import is_empty
+    return is_empty(x)
+
+
 def _actions_empty(ac):
     from .actions.store import is_empty
     return is_empty(ac)
@@ -180,6 +185,11 @@ class Model:
             try:
                 self.incidents = normalize_incidents(d.get("incidents"))
             except IncidentError as exc:
+                raise ModelError(str(exc)) from exc
+            from .risk.store import RiskError, normalize as normalize_risk
+            try:
+                self.risk = normalize_risk(d.get("risk"))
+            except RiskError as exc:
                 raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
@@ -408,7 +418,8 @@ class Model:
                 **({"physical": self.physical} if self.physical["invariants"] else {}),
                 **({} if _access_empty(self.remote_access) else {"remote_access": self.remote_access}),
                 **({} if _actions_empty(self.actions) else {"actions": self.actions}),
-                **({} if _incidents_empty(self.incidents) else {"incidents": self.incidents})}
+                **({} if _incidents_empty(self.incidents) else {"incidents": self.incidents}),
+                **({} if _risk_empty(self.risk) else {"risk": self.risk})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

@@ -4,7 +4,7 @@ Meta: una plataforma de seguridad OT (eléctrica) con un solo modelo de planta y
 
 **Postura:** pasiva por defecto, activa bajo control. Atalaya observa, recomienda y, cuando una persona lo autoriza (o una política de bajo riesgo lo permite), actúa. En OT la disponibilidad va primero: ninguna acción activa se ejecuta sin medir antes su propia consecuencia.
 
-Estado: etapas 1 a 8 hechas (v0.9.0). La 7b solo ejecuta en modo laboratorio.
+Estado: etapas 1 a 9 hechas (v0.10.0). La 7b solo ejecuta en modo laboratorio.
 
 ## Principios de diseño para lo activo
 
@@ -29,8 +29,8 @@ Estado: etapas 1 a 8 hechas (v0.9.0). La 7b solo ejecuta en modo laboratorio.
 | 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Hecha (modo laboratorio) |
 | 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Pendiente |
 | 8 | Incidentes (correlación, caso, ficha de evidencia) | Hecha |
-| 9 | Índice de riesgo OT e informes ejecutivos | Siguiente |
-| 10 | Plataforma: base de datos, usuarios, MFA, roles, casos, administración | Pendiente |
+| 9 | Índice de riesgo OT e informes ejecutivos | Hecha |
+| 10 | Plataforma: base de datos, usuarios, MFA, roles, casos, administración | Siguiente |
 | 10b | Vulnerabilidades priorizadas, caminos de ataque y controles compensatorios | Pendiente |
 
 Nota de orden: la 10 es requisito de seguridad para ejecutar acciones reales. Las etapas 7b y 7c pueden diseñarse y probarse en laboratorio antes, pero no usarse en producción hasta tener la 10.
@@ -60,7 +60,8 @@ Ver [INCIDENTES.md](INCIDENTES.md). Quedó para después: paquete de evidencia c
 - Cadena de ataque (técnicas ATT&CK for ICS), equipos afectados, consecuencia estimada, acciones sugeridas.
 - Paquete de evidencia: línea de tiempo y capturas de antes y después.
 
-### Etapa 9. Índice de riesgo e informes ejecutivos
+### Etapa 9. Índice de riesgo e informes ejecutivos (hecha, v0.10.0)
+Ver [RIESGO.md](RIESGO.md). Quedó para después: riesgo en seguridad de las personas y consecuencia regulatoria (faltan datos), y calibrar pesos con datos reales.
 - Índice explicable: exposición, cobertura, consecuencia, postura, alertas abiertas.
 - Riesgo expresado en costo de interrupción, seguridad y consecuencia regulatoria.
 - Tendencia por zona y por activo; informe gerencial y técnico.

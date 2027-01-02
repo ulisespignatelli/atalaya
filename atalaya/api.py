@@ -72,6 +72,7 @@ def create_app(model, origins=DEFAULT_ORIGINS, hosts=DEFAULT_HOSTS, docs=False):
     plant = model.to_dict()
     plant.pop("process", None)  # la red eléctrica completa ya viaja resumida en los resultados
     plant.pop("physical", None)  # idem: los episodios viajan como hallazgos
+    plant.pop("risk", None)
     plant.pop("incidents", None)  # personas, notas y auditoría de los casos
     plant.pop("actions", None)  # idem: personas, aprobaciones y auditoría de las acciones
     plant.pop("remote_access", None)  # personas, aprobaciones y auditoría no se exponen: viajan resumidas en los resultados

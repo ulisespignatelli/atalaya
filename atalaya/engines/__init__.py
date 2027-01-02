@@ -70,4 +70,4 @@ def run_engines(model, names=None):
     return out
 
 
-from . import access, actions, consequence, coverage, detection, drift, incidents, isolation, physics, segmentation  # noqa: E402,F401  (registran los motores)
+from . import access, actions, consequence, coverage, detection, drift, incidents, isolation, physics, risk, segmentation  # noqa: E402,F401  (registran los motores)

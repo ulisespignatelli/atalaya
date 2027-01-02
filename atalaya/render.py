@@ -43,6 +43,9 @@ T = {
         "acc_sum": "solicitudes", "acc_id": "Solicitud", "acc_who": "Quién", "acc_target": "Equipo", "acc_window": "Ventana", "acc_status": "Estado",
         "acc_appr": "Aprobaciones", "acc_audit_ok": "Registro de auditoría íntegro", "acc_audit_bad": "Registro de auditoría ALTERADO",
         "acc_events": "eventos", "acc_head": "hash final",
+        "rk": "Riesgo OT", "rk_hint": "Índice de 0 a 100 (más alto es peor) que combina cinco componentes. Sirve para priorizar y comparar en el tiempo; no es una probabilidad.",
+        "rk_comp": "Componente", "rk_val": "Valor", "rk_w": "Peso", "rk_pts": "Puntos", "rk_plan": "Plan de reducción (acumulativo)",
+        "rk_cost": "Pérdida posible simulada", "rk_trend": "Respecto de la última foto", "rk_step": "Paso", "rk_after": "Índice después",
         "in": "Incidentes", "in_hint": "Las alertas sueltas agrupadas por equipo y por hora, con la cadena de ataque, el daño posible y qué hacer. El daño es un potencial simulado, no algo que ya ocurrió.",
         "in_id": "Incidente", "in_who": "Origen → destino", "in_state": "Estado", "in_alerts": "Alertas", "in_chain": "Cadena de ataque", "in_mw": "Daño posible",
         "in_sum": "incidentes", "in_steps": "Próximos pasos",
@@ -92,6 +95,9 @@ T = {
         "acc_sum": "requests", "acc_id": "Request", "acc_who": "Who", "acc_target": "Asset", "acc_window": "Window", "acc_status": "Status",
         "acc_appr": "Approvals", "acc_audit_ok": "Audit log intact", "acc_audit_bad": "Audit log TAMPERED",
         "acc_events": "events", "acc_head": "final hash",
+        "rk": "OT risk", "rk_hint": "A 0 to 100 index (higher is worse) combining five components. It is for prioritising and comparing over time; it is not a probability.",
+        "rk_comp": "Component", "rk_val": "Value", "rk_w": "Weight", "rk_pts": "Points", "rk_plan": "Reduction plan (cumulative)",
+        "rk_cost": "Simulated possible loss", "rk_trend": "Since the last snapshot", "rk_step": "Step", "rk_after": "Index after",
         "in": "Incidents", "in_hint": "Loose alerts grouped by asset and time, with the attack chain, the possible damage and what to do. The damage is a simulated potential, not something that already happened.",
         "in_id": "Incident", "in_who": "Source → target", "in_state": "Status", "in_alerts": "Alerts", "in_chain": "Attack chain", "in_mw": "Possible damage",
         "in_sum": "incidents", "in_steps": "Next steps",
@@ -307,6 +313,22 @@ def _access(payload, t):
             f"<th>{e(t['acc_status'])}</th><th>{e(t['acc_appr'])}</th></tr>{rows}</table>")
 
 
+def _risk(payload, t):
+    """Índice de riesgo con su explicación y el plan de reducción (solo si hay datos)."""
+    e = html.escape
+    x = (payload["engines"].get("risk") or {}).get("extra")
+    if not x:
+        return ""
+    comps = "".join(f"<tr><td>{e(c['name'])}</td><td class=\"num\">{c['value']:g}</td><td class=\"num\">{c['weight']:g}</td><td class=\"num\">{c['points']:g}</td></tr>"
+                    for c in x["components"])
+    plan = "".join(f"<tr><td class=\"num\">{i}</td><td>{e(w['title'])}</td><td class=\"num\">{w['index_after']:g}</td></tr>" for i, w in enumerate(x["plan"], 1))
+    d, c = x["trend"]["delta"], x["cost"]
+    extra = (f"<p>{e(t['rk_trend'])}: {d:+g}</p>" if d is not None else "") + (f"<p>{e(t['rk_cost'])}: {c['amount']:,.0f} {e(c['currency'])} ({c['mw']:g} MW × {c['hours']:g} h)</p>" if c else "")
+    return (f"<h2>{e(t['rk'])}</h2><p class=\"muted\">{e(t['rk_hint'])}</p><p><b>{x['index']:g}</b> / 100 · {e(x['level_es'])}</p>{extra}"
+            f"<table><tr><th>{e(t['rk_comp'])}</th><th>{e(t['rk_val'])}</th><th>{e(t['rk_w'])}</th><th>{e(t['rk_pts'])}</th></tr>{comps}</table>"
+            + (f"<h3>{e(t['rk_plan'])}</h3><table><tr><th>{e(t['rk_step'])}</th><th>{e(t['find'] if 'find' in t else 'Hallazgo')}</th><th>{e(t['rk_after'])}</th></tr>{plan}</table>" if plan else ""))
+
+
 def _incidents(payload, t):
     """Incidentes correlacionados con su cadena de ataque, daño posible y pasos (solo si hay)."""
     e = html.escape
@@ -460,6 +482,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_coverage(payload, t)}
 {_access(payload, t)}
 {_actions(payload, t)}
+{_risk(payload, t)}
 {_incidents(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>

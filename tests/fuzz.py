@@ -205,6 +205,18 @@ for n in range(N):
         except EXPECTED as e: pass
         except Exception as e: note("incidentes", e)
 
+    # 10) riesgo: política y fotos corruptas; el cálculo no debe romper
+    if n % 3 == 0:
+        fm = copy.deepcopy(full_model)
+        fm["risk"] = typed_swap(fm.get("risk") or {"policy": {"cost_per_mwh": 5, "restore_hours": 4}, "snapshots": []})
+        p = os.path.join(tmp, "risk.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(fm, fh)
+        try:
+            m = Model.load(p); run_engines(m, ["risk"])
+        except EXPECTED as e: pass
+        except Exception as e: note("riesgo", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)
