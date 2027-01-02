@@ -1,6 +1,6 @@
 # Atalaya: documentación técnica
 
-Versión 0.8.0. Plataforma de seguridad OT defensiva: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Desde la etapa 7b tiene un marco de acciones, pero solo en modo laboratorio: registra el cambio y no toca ningún equipo. Los datos de la demo son ficticios.
+Versión 0.9.0. Plataforma de seguridad OT defensiva: nunca escanea ni envía tráfico, y trabaja siempre sobre archivos (capturas, inventarios, configuraciones). Desde la etapa 7b tiene un marco de acciones, pero solo en modo laboratorio: registra el cambio y no toca ningún equipo. Los datos de la demo son ficticios.
 
 ## 1. Idea de diseño
 
@@ -207,6 +207,19 @@ Detalle en [ACCIONES.md](ACCIONES.md). Resumen del código:
 - Importaciones diferidas de `runbook` en `actions/simulate.py` para evitar un ciclo (runbook importa los motores).
 
 Verificación: 288 tests, `bandit` limpio y fuzzing limpio (el fuzzer ahora también muta `remote_access` y `actions`). Al armar el frontend, el validador de respuestas volvió a encontrar diferencias de formato con el backend en la etapa 7 (corregidas); en la 7b no apareció ninguna.
+
+## 4f. Etapa 8: incidentes
+
+Detalle en [INCIDENTES.md](INCIDENTES.md). Resumen del código:
+
+- **`incidents/store.py`**: `normalize` valida `model.incidents` (política, personas, casos, eventos; tope de tamaño en cada lista). Errores como `IncidentError`, que el modelo convierte en `ModelError`.
+- **`incidents/correlate.py`**: `cluster` agrupa alertas con union-find (un equipo compartido y separación máxima en minutos) en O(n); `build` enriquece cada grupo con técnicas, impacto, sesiones, acciones, señales físicas, hallazgos y próximos pasos.
+- **`incidents/manager.py`**: tomar, anotar, cambiar estado, cerrar y reabrir. Valida el id contra el agrupamiento actual y reutiliza la auditoría encadenada del broker.
+- **`incidents/analyze.py`**, **`engines/incidents.py`** (`needs` de consecuencia, aislamiento, segmentación, acceso, acciones, cobertura y desvío), **`incidents/report.py`** (ficha en Markdown con el texto escapado) y **`incidents/demo.py`**.
+- `/api/plant` excluye `incidents`.
+- Al correr la verificación, el fuzzer encontró un fallo previo: una red eléctrica degenerada (impedancia nula) hacía escapar una división por cero de pandapower; ahora se trata como flujo que no converge.
+
+Verificación: 321 tests, `bandit` limpio y fuzzing limpio (el fuzzer ahora también muta `incidents`).
 
 ## 5. Cómo extender
 

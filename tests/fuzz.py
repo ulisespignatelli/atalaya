@@ -191,6 +191,20 @@ for n in range(N):
         except EXPECTED as e: pass
         except Exception as e: note("acciones", e)
 
+    # 9) incidentes: casos corruptos y alertas corruptas; la correlación y el motor no deben romper
+    if n % 3 == 2:
+        fm = copy.deepcopy(full_model)
+        fm["incidents"] = typed_swap(fm.get("incidents", {}))
+        if n % 2 == 0:
+            fm["detections"] = typed_swap(fm.get("detections", {}))
+        p = os.path.join(tmp, "inc.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(fm, fh)
+        try:
+            m = Model.load(p); run_engines(m, ["incidents"])
+        except EXPECTED as e: pass
+        except Exception as e: note("incidentes", e)
+
 # JSON anidado en exceso
 deep = "[" * 100000 + "]" * 100000
 p = os.path.join(tmp, "deep.json"); open(p, "w").write(deep)

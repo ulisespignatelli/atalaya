@@ -46,7 +46,7 @@ Atalaya never opens pandapower files (their JSON format can instantiate arbitrar
 
 Security: every file is untrusted input. JSON, types, ports and sizes are validated, nothing is deserialized with code, runbook text is escaped, and the code is checked with `bandit` and fuzzing in CI.
 
-Roadmap (stages 7 and 7b done; 7b = action framework with per-zone autonomy, cost simulation, approval, rollback and audit, lab mode only, see docs/ACCIONES.md): coverage-gap analysis, remote-access broker (control plane: requests, dual approval, one-time credentials, hash-chained audit; see docs/ACCESO-REMOTO.md). See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
+Roadmap (stages 7, 7b and 8 done; 8 = incidents: alerts clustered with ATT&CK chain, possible impact, timeline, next steps and a case with audit, see docs/INCIDENTES.md; 7b = action framework with per-zone autonomy, cost simulation, approval, rollback and audit, lab mode only, see docs/ACCIONES.md): coverage-gap analysis, remote-access broker (control plane: requests, dual approval, one-time credentials, hash-chained audit; see docs/ACCESO-REMOTO.md). See the Spanish README for details and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) for the model specification.
 
 ## License
 

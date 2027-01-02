@@ -10,6 +10,7 @@ from .process import synth
 from .process.store import normalize as normalize_physical
 from .access.demo import config as access_config, seed as seed_access
 from .actions.demo import config as actions_config, seed as seed_actions
+from .incidents.demo import config as incidents_config, seed as seed_incidents
 from .engines import run_engines
 from .grid import available as pandapower_available
 from .importers import import_architecture, import_capture, import_functions, import_process
@@ -141,6 +142,8 @@ def build(out_dir, lang="es", log=print):
         json.dump(access_config(True), f, indent=2, ensure_ascii=False)
     with open(os.path.join(out_dir, "actions.json"), "w", encoding="utf-8") as f:
         json.dump(actions_config(), f, indent=2, ensure_ascii=False)
+    with open(os.path.join(out_dir, "incidents.json"), "w", encoding="utf-8") as f:
+        json.dump(incidents_config(), f, indent=2, ensure_ascii=False)
     with_process = pandapower_available()
     if not with_process:
         log("pandapower no está instalado: el demo omite las consecuencias físicas "
@@ -170,6 +173,7 @@ def build(out_dir, lang="es", log=print):
                                                            label_col="attack"))
         seed_access(model, name == "incident", out_dir)
         seed_actions(model, name == "incident")
+        seed_incidents(model, name == "incident")
         results = run_engines(model)
         sub = os.path.join(out_dir, name)
         model.save(os.path.join(out_dir, f"{name}-model.json"))

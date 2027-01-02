@@ -59,6 +59,8 @@ class _Sim:
             warnings.simplefilter("ignore")
             try:
                 pp.runpp(net, numba=False)
+            except (FloatingPointError, ZeroDivisionError):
+                return None  # red degenerada (p. ej. impedancia nula): se trata como "no converge"
             except Exception as exc:  # noqa: BLE001 (pandapower lanza varios tipos)
                 if exc.__class__.__name__ in ("LoadflowNotConverged", "AlgorithmUnknown"):
                     return None

@@ -43,6 +43,9 @@ T = {
         "acc_sum": "solicitudes", "acc_id": "Solicitud", "acc_who": "Quién", "acc_target": "Equipo", "acc_window": "Ventana", "acc_status": "Estado",
         "acc_appr": "Aprobaciones", "acc_audit_ok": "Registro de auditoría íntegro", "acc_audit_bad": "Registro de auditoría ALTERADO",
         "acc_events": "eventos", "acc_head": "hash final",
+        "in": "Incidentes", "in_hint": "Las alertas sueltas agrupadas por equipo y por hora, con la cadena de ataque, el daño posible y qué hacer. El daño es un potencial simulado, no algo que ya ocurrió.",
+        "in_id": "Incidente", "in_who": "Origen → destino", "in_state": "Estado", "in_alerts": "Alertas", "in_chain": "Cadena de ataque", "in_mw": "Daño posible",
+        "in_sum": "incidentes", "in_steps": "Próximos pasos",
         "ac": "Acciones de contención", "ac_hint": "Cada acción se mide antes (qué funciones cuesta) y pasa por el nivel de autonomía de las zonas que toca. En esta versión solo corre en modo laboratorio: registra el cambio y no toca ningún equipo.",
         "ac_sum": "acciones", "ac_id": "Acción", "ac_level": "Nivel", "ac_risk": "Riesgo", "ac_cost": "Costo", "ac_sugg": "Sugeridas para cerrar hallazgos",
         "ac_flow": "Flujo", "ac_lost": "pierde", "ac_deg": "degrada", "ac_frozen": "INTERRUPTOR GENERAL ACTIVADO",
@@ -89,6 +92,9 @@ T = {
         "acc_sum": "requests", "acc_id": "Request", "acc_who": "Who", "acc_target": "Asset", "acc_window": "Window", "acc_status": "Status",
         "acc_appr": "Approvals", "acc_audit_ok": "Audit log intact", "acc_audit_bad": "Audit log TAMPERED",
         "acc_events": "events", "acc_head": "final hash",
+        "in": "Incidents", "in_hint": "Loose alerts grouped by asset and time, with the attack chain, the possible damage and what to do. The damage is a simulated potential, not something that already happened.",
+        "in_id": "Incident", "in_who": "Source → target", "in_state": "Status", "in_alerts": "Alerts", "in_chain": "Attack chain", "in_mw": "Possible damage",
+        "in_sum": "incidents", "in_steps": "Next steps",
         "ac": "Containment actions", "ac_hint": "Each action is measured first (which functions it costs) and goes through the autonomy level of the zones it touches. This version only runs in lab mode: it records the change and touches no equipment.",
         "ac_sum": "actions", "ac_id": "Action", "ac_level": "Level", "ac_risk": "Risk", "ac_cost": "Cost", "ac_sugg": "Suggested to close findings",
         "ac_flow": "Flow", "ac_lost": "loses", "ac_deg": "degrades", "ac_frozen": "MASTER SWITCH ON",
@@ -301,6 +307,27 @@ def _access(payload, t):
             f"<th>{e(t['acc_status'])}</th><th>{e(t['acc_appr'])}</th></tr>{rows}</table>")
 
 
+def _incidents(payload, t):
+    """Incidentes correlacionados con su cadena de ataque, daño posible y pasos (solo si hay)."""
+    e = html.escape
+    extra = (payload["engines"].get("incidents") or {}).get("extra")
+    if not extra or not extra.get("incidents"):
+        return ""
+    rows = ""
+    for r in extra["incidents"][:15]:
+        chain = " → ".join(dict.fromkeys(x["tactic_es"] for x in r["techniques"])) or "—"
+        imp = r["impact"]
+        mw = f"{imp['unserved_mw']:g} MW ({imp['unserved_pct']:g} %)" if imp and imp["unserved_mw"] else "—"
+        steps = "".join(f"<li>{e(s['text'])}</li>" for s in r["steps"][:4])
+        rows += (f"<tr><td><b>{e(r['id'])}</b><br><span class=\"muted\">{e(t['sev'][r['severity']])}</span></td>"
+                 f"<td>{e(', '.join(r['actors']) or '?')} → {e(', '.join(r['targets'][:4]))}</td><td>{e(r['state_es'])}</td>"
+                 f"<td class=\"num\">{r['alerts']}</td><td>{e(chain)}</td><td>{e(mw)}</td><td><ul>{steps}</ul></td></tr>")
+    s = extra["summary"]
+    return (f"<h2>{e(t['in'])}</h2><p class=\"muted\">{e(t['in_hint'])}</p><p><b>{s['incidents']}</b> {e(t['in_sum'])}, {s['alerts']} {e(t['in_alerts'].lower())}.</p>"
+            f"<table><tr><th>{e(t['in_id'])}</th><th>{e(t['in_who'])}</th><th>{e(t['in_state'])}</th><th>{e(t['in_alerts'])}</th>"
+            f"<th>{e(t['in_chain'])}</th><th>{e(t['in_mw'])}</th><th>{e(t['in_steps'])}</th></tr>{rows}</table>")
+
+
 def _actions(payload, t):
     """Acciones de contención: estado, costo simulado y sugerencias (solo si hay datos)."""
     e = html.escape
@@ -433,6 +460,7 @@ svg{{width:100%;height:auto;border:1px solid #e6eaf0;border-radius:8px;backgroun
 {_coverage(payload, t)}
 {_access(payload, t)}
 {_actions(payload, t)}
+{_incidents(payload, t)}
 <h2>{e(t['map'])}</h2><p class="muted">{e(t['hint'])}</p>{_map(model, payload, t)}
 <h2>{e(t['assets_t'])}</h2><table><tr><th>{e(t['name'])}</th><th>{e(t['ip'])}</th><th>{e(t['zone'])}</th><th>{e(t['type'])}</th><th>{e(t['vendor'])}</th></tr>{arows}</table>
 <h2>{e(t['flows_t'])}</h2><table><tr><th>{e(t['src'])}</th><th>{e(t['dst'])}</th><th>{e(t['proto'])}</th><th>{e(t['state'])}</th></tr>{frows}</table>

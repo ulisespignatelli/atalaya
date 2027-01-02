@@ -165,6 +165,7 @@ Una función `importar(ruta, modelo) -> list[str]` en `atalaya/importers/` que u
 | 6. Cobertura (hecha) | Se calcula a partir del modelo (`detections`, `physical`, flujos, proceso). Ver [COBERTURA.md](COBERTURA.md) |
 | 7. Acceso remoto (hecha) | Bloque `remote_access` del modelo (política, personas, solicitudes, sesiones, eventos). Ver [ACCESO-REMOTO.md](ACCESO-REMOTO.md) |
 | 7b. Acciones (hecha) | Bloque `actions` del modelo (política con autonomía por zona, personas, acciones, eventos). Ver [ACCIONES.md](ACCIONES.md) |
+| 8. Incidentes (hecha) | Se calculan a partir de `detections.alerts`; solo se guarda el caso en el bloque `incidents` (estado, responsable, notas, eventos). Ver [INCIDENTES.md](INCIDENTES.md) |
 
 Cada etapa agrega datos al modelo y motores que lo leen. Cambios que rompan el esquema suben la versión (`atalaya.plant/2`).
 

@@ -129,6 +129,11 @@ def _access_empty(ra):
     return is_empty(ra)
 
 
+def _incidents_empty(x):
+    from .incidents.store import is_empty
+    return is_empty(x)
+
+
 def _actions_empty(ac):
     from .actions.store import is_empty
     return is_empty(ac)
@@ -170,6 +175,11 @@ class Model:
             try:
                 self.actions = normalize_actions(d.get("actions"))
             except ActionError as exc:
+                raise ModelError(str(exc)) from exc
+            from .incidents.store import IncidentError, normalize as normalize_incidents
+            try:
+                self.incidents = normalize_incidents(d.get("incidents"))
+            except IncidentError as exc:
                 raise ModelError(str(exc)) from exc
             self._ip, self._fkey = {}, {}
             self._reindex()
@@ -397,7 +407,8 @@ class Model:
                 **({"detections": self.detections} if self.detections["rules"] else {}),
                 **({"physical": self.physical} if self.physical["invariants"] else {}),
                 **({} if _access_empty(self.remote_access) else {"remote_access": self.remote_access}),
-                **({} if _actions_empty(self.actions) else {"actions": self.actions})}
+                **({} if _actions_empty(self.actions) else {"actions": self.actions}),
+                **({} if _incidents_empty(self.incidents) else {"incidents": self.incidents})}
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as f:

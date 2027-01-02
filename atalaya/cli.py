@@ -392,6 +392,71 @@ def cmd_actions(args):
     return 0
 
 
+def cmd_incidents(args):
+    import time
+    from . import incidents
+    from .incidents import report
+    model = _load(args.model)
+    now, act = time.time(), args.action
+    save = True
+
+    def rows():
+        return run_engines(model, ["incidents"])["incidents"].extra["incidents"] if model.detections["alerts"] or model.incidents["cases"] else []
+    if act == "import":
+        n = incidents.import_config(model, read_json(args.config), now)
+        print(f"{n} persona(s) y la política de incidentes cargadas desde {args.config}.")
+    elif act == "take":
+        incidents.take(model, args.id, args.by, now, args.assign)
+        print(f"{args.id} tomado por {args.assign or args.by}.")
+    elif act == "note":
+        incidents.note(model, args.id, args.by, args.text, now)
+        print(f"Nota agregada a {args.id}.")
+    elif act == "status":
+        incidents.set_status(model, args.id, args.by, args.state, now)
+        print(f"{args.id}: {args.state}.")
+    elif act == "close":
+        incidents.close(model, args.id, args.by, args.resolution, args.text, now)
+        print(f"{args.id} cerrado ({args.resolution}).")
+    elif act == "reopen":
+        incidents.reopen(model, args.id, args.by, args.reason, now)
+        print(f"{args.id} reabierto.")
+    elif act == "verify":
+        save = False
+        from .access import audit
+        ev = model.incidents["events"]
+        problems = audit.verify(ev)
+        print(f"{len(ev)} evento(s). Hash final: {audit.head(ev)}")
+        for _k, t in problems:
+            print(f"  PROBLEMA: {t}")
+        print("Registro íntegro." if not problems else f"{len(problems)} problema(s) en el registro.")
+        return 1 if problems else 0
+    elif act == "show":
+        save = False
+        row = next((r for r in rows() if r["id"] == args.id), None)
+        if row is None:
+            raise ValueError(f"no existe el incidente {args.id[:40]}")
+        print(report.render(row, model.meta.get("name", "")))
+    elif act == "report":
+        save = False
+        row = next((r for r in rows() if r["id"] == args.id), None)
+        if row is None:
+            raise ValueError(f"no existe el incidente {args.id[:40]}")
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(report.render(row, model.meta.get("name", "")))
+        print(f"Ficha de {args.id} escrita en {args.out}")
+    else:  # list
+        save = False
+        rs = rows()
+        print(f"{len(rs)} incidente(s):")
+        for r in rs[: args.top or 30]:
+            imp = f", daño posible {r['impact']['unserved_mw']:g} MW" if r["impact"] and r["impact"]["unserved_mw"] else ""
+            print(f"  {r['id']}  {r['severity']:<6} {r['state_es']:<28} {', '.join(r['actors']) or '?'} -> {', '.join(r['targets'][:3])}  "
+                  f"{r['alerts']} alerta(s){imp}")
+    if save:
+        model.save(args.model)
+    return 0
+
+
 def cmd_zone(args):
     model = _load(args.model, create=True)
     model.upsert_zone(args.id, name=args.name, purdue=args.purdue, cidrs=args.cidr or [])
@@ -557,6 +622,27 @@ def main(argv=None):
     _act("verify", "comprueba que el registro de auditoría no fue alterado")
     _act("list", "lista las acciones y los problemas", A("--top", type=int, default=0))
     _act("suggest", "sugiere qué flujos bloquear para cerrar hallazgos, con su costo")
+
+    ic = sub.add_parser("incidents", help="incidentes: correlaciona alertas, gestiona casos y genera la ficha")
+    ics = ic.add_subparsers(dest="action", required=True)
+
+    def _inc(name, help_, *opts):
+        q = ics.add_parser(name, help=help_)
+        q.add_argument("-m", "--model", default=DEFAULT_MODEL)
+        for o in opts:
+            q.add_argument(*o[0], **o[1])
+        q.set_defaults(func=cmd_incidents)
+        return q
+    _inc("import", "carga personas y política desde un archivo atalaya.incidents/1", A("config"))
+    _inc("list", "lista los incidentes", A("--top", type=int, default=0))
+    _inc("show", "muestra la ficha de un incidente", A("id"))
+    _inc("report", "escribe la ficha de un incidente en Markdown", A("id"), A("-o", "--out", default="incidente.md"))
+    _inc("take", "toma un incidente", A("id"), A("--by", required=True), A("--assign", help="asignarlo a otra persona"))
+    _inc("note", "agrega una nota", A("id"), A("--by", required=True), A("--text", required=True))
+    _inc("status", "cambia el estado (investigating o contained)", A("id"), A("--by", required=True), A("--state", required=True, choices=["investigating", "contained"]))
+    _inc("close", "cierra un incidente", A("id"), A("--by", required=True), A("--resolution", required=True, choices=["true_positive", "false_positive", "accepted_risk"]), A("--text", required=True))
+    _inc("reopen", "reabre un incidente cerrado", A("id"), A("--by", required=True), A("--reason", required=True))
+    _inc("verify", "comprueba que el registro de auditoría no fue alterado")
 
     z = sub.add_parser("zone", help="crea o completa una zona (por ejemplo con su subred)")
     z.add_argument("id")

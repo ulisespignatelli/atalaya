@@ -4,7 +4,7 @@ Meta: una plataforma de seguridad OT (eléctrica) con un solo modelo de planta y
 
 **Postura:** pasiva por defecto, activa bajo control. Atalaya observa, recomienda y, cuando una persona lo autoriza (o una política de bajo riesgo lo permite), actúa. En OT la disponibilidad va primero: ninguna acción activa se ejecuta sin medir antes su propia consecuencia.
 
-Estado: etapas 1 a 7b hechas (v0.8.0). La 7b solo ejecuta en modo laboratorio.
+Estado: etapas 1 a 8 hechas (v0.9.0). La 7b solo ejecuta en modo laboratorio.
 
 ## Principios de diseño para lo activo
 
@@ -27,9 +27,9 @@ Estado: etapas 1 a 7b hechas (v0.8.0). La 7b solo ejecuta en modo laboratorio.
 | 6 | Cobertura de detección | Hecha |
 | 7 | Broker de acceso remoto (plano de control) | Hecha |
 | 7b | Marco de acciones (autonomía, simulación previa, aprobación, reversión, auditoría) | Hecha (modo laboratorio) |
-| 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Siguiente |
-| 8 | Incidentes (correlación, paquete de evidencia) | Pendiente |
-| 9 | Índice de riesgo OT e informes ejecutivos | Pendiente |
+| 7c | Primeras acciones de bajo riesgo: aplicar segmentación, ejecutar aislamiento, honeypots | Pendiente |
+| 8 | Incidentes (correlación, caso, ficha de evidencia) | Hecha |
+| 9 | Índice de riesgo OT e informes ejecutivos | Siguiente |
 | 10 | Plataforma: base de datos, usuarios, MFA, roles, casos, administración | Pendiente |
 | 10b | Vulnerabilidades priorizadas, caminos de ataque y controles compensatorios | Pendiente |
 
@@ -54,7 +54,8 @@ Hecho: tipos `isolate`, `block_flow` y `revoke_access`; niveles de autonomía po
 - **Aislamiento automático:** ejecuta el runbook de la etapa 3, con simulación previa y reversión.
 - **Honeypots OT:** PLCs señuelo que alertan ante cualquier contacto.
 
-### Etapa 8. Incidentes
+### Etapa 8. Incidentes (hecha, v0.9.0)
+Ver [INCIDENTES.md](INCIDENTES.md). Quedó para después: paquete de evidencia con capturas recortadas de antes y después.
 - Correlacionar alertas de red, desvíos físicos y huecos de cobertura con línea de tiempo.
 - Cadena de ataque (técnicas ATT&CK for ICS), equipos afectados, consecuencia estimada, acciones sugeridas.
 - Paquete de evidencia: línea de tiempo y capturas de antes y después.

@@ -202,7 +202,7 @@ class ConsequenceEngineTests(TmpDirTest):
     def test_demo_includes_consequences(self):
         summary = demo.build(self.path("d"), log=lambda *_: None)
         self.assertEqual(sum(summary["baseline"].values()), 0)
-        self.assertEqual((summary["incident"]["high"], summary["incident"]["medium"]), (13, 7))
+        self.assertEqual((summary["incident"]["high"], summary["incident"]["medium"]), (15, 7))
         self.assertTrue(os.path.exists(self.path("d/process.json")))
 
 

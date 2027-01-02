@@ -51,7 +51,7 @@ python3 -m atalaya runbook --outside -o runbook.md                # runbook para
 
 El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pip install "atalaya[consequence]"` (instala `pandapower`). `run` sale con código 1 si hay hallazgos de severidad alta (configurable con `--fail-on`).
 
-## Qué hace hoy (etapas 1 a 7b)
+## Qué hace hoy (etapas 1 a 8)
 
 | Pieza | Detalle |
 |---|---|
@@ -64,6 +64,7 @@ El núcleo requiere Python 3.9+ y nada más. Para el motor de consecuencias: `pi
 | **Motor `detection`** | Aplica reglas de detección escritas como datos (JSON) a las capturas y agrupa las alertas por regla y origen. Viene con 7 reglas y sus pruebas. Ver abajo |
 | **Motor `physics`** | Evalúa invariantes físicas (rango, velocidad de cambio, sensor congelado, relación entre señales, implicación, balance) sobre series de tiempo en CSV, aprende propuestas desde datos normales y mide la detección contra etiquetas. Ver abajo |
 | **Motor `coverage`** | Cruza equipos, técnicas de ataque (MITRE ATT&CK for ICS), detectores (reglas de red e invariantes físicas), tráfico observado, daño posible y exposición. Dice dónde falta detección y por dónde conviene empezar. Ver abajo |
+| **Motor `incidents`** | Agrupa las alertas en incidentes, arma la cadena de ataque, el impacto posible, las sesiones y acciones relacionadas y los próximos pasos, y lleva el caso (responsable, notas, cierre con rol). Ver [docs/INCIDENTES.md](docs/INCIDENTES.md) |
 | **Runbook** | `atalaya runbook` genera en Markdown qué cortar, qué pasa con cada función, operación manual y orden de recuperación. Solo texto: no ejecuta nada |
 | **Informe** | HTML autocontenido con CSP estricta, mapa por zonas, tablas de consecuencias y de aislamiento, y hallazgos con su referencia a IEC 62443. Español o inglés |
 
@@ -209,6 +210,7 @@ Cada etapa se puede usar y publicar sola.
 - [x] **6. Cobertura:** cruzar 2, 4 y 5 para encontrar caminos críticos sin detección
 - [x] **7. Acceso remoto:** solicitudes, doble aprobación en equipos críticos, credenciales de un solo uso y auditoría encadenada (plano de control)
 - [x] **7b. Marco de acciones:** niveles de autonomía por zona, simulación del costo, aprobación, reversión y auditoría; solo en modo laboratorio
+- [x] **8. Incidentes:** alertas agrupadas con cadena ATT&CK, impacto posible, línea de tiempo, próximos pasos y caso con auditoría
 
 Hoja de ruta completa, incluyendo lo que falta después de la etapa 10: [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md).
 
